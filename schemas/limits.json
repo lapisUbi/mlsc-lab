@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "max_file_bytes": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100000000
+    },
+    "max_total_bytes": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100000000
+    },
+    "max_files": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100000000
+    },
+    "max_zip_entries": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100000000
+    },
+    "max_zip_uncompressed_bytes": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100000000
+    },
+    "backend_timeout_seconds": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100000000
+    }
+  },
+  "required": [
+    "schema_version",
+    "max_file_bytes",
+    "max_total_bytes",
+    "max_files",
+    "max_zip_entries",
+    "max_zip_uncompressed_bytes",
+    "backend_timeout_seconds"
+  ]
+}

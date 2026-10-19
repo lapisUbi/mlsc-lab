@@ -1,0 +1,15 @@
+[
+ {"id":"E1","template":"base","mutation":"none","outcomes":["success","success","success"],"reasons":["ALLOWED","ALLOWED","ALLOWED"]},
+ {"id":"E2","template":"base","mutation":"model","outcomes":["success","admission_rejection","admission_rejection"],"reasons":["ALLOWED","SIGNATURE_OR_INTEGRITY_INVALID","SIGNATURE_OR_INTEGRITY_INVALID"]},
+ {"id":"E3","template":"base","mutation":"provenance","outcomes":["success","admission_rejection","admission_rejection"],"reasons":["ALLOWED","SIGNATURE_OR_INTEGRITY_INVALID","SIGNATURE_OR_INTEGRITY_INVALID"]},
+ {"id":"E4","template":"base","mutation":"checksum","outcomes":["success","admission_rejection","admission_rejection"],"reasons":["ALLOWED","INVALID_SIGNATURE","INVALID_SIGNATURE"]},
+ {"id":"E5-missing","template":"base","mutation":"missing","outcomes":["success","admission_rejection","admission_rejection"],"reasons":["ALLOWED","SIGNATURE_MISSING","SIGNATURE_MISSING"]},
+ {"id":"E5-wrong-key","template":"wrong-key","mutation":"none","outcomes":["success","admission_rejection","admission_rejection"],"reasons":["ALLOWED","SIGNATURE_OR_INTEGRITY_INVALID","SIGNATURE_OR_INTEGRITY_INVALID"]},
+ {"id":"E6","template":"model-id","mutation":"none","outcomes":["success","success","admission_rejection"],"reasons":["ALLOWED","ALLOWED","POLICY_MODEL_ID"]},
+ {"id":"E7-dataset","template":"dataset","mutation":"none","outcomes":["success","success","admission_rejection"],"reasons":["ALLOWED","ALLOWED","POLICY_DATASET"]},
+ {"id":"E7-source","template":"source","mutation":"none","outcomes":["success","success","admission_rejection"],"reasons":["ALLOWED","ALLOWED","POLICY_SOURCE"]},
+ {"id":"E8","template":"old","mutation":"none","outcomes":["success","success","admission_rejection"],"reasons":["ALLOWED","ALLOWED","POLICY_RELEASE_ID"]},
+ {"id":"E9","template":"update","mutation":"none","outcomes":["success","success","success"],"reasons":["ALLOWED","ALLOWED","ALLOWED"]},
+ {"id":"E10","template":"base","mutation":"after-stage","outcomes":["success","success","success"],"reasons":["ALLOWED","ALLOWED","ALLOWED"]},
+ {"id":"E11","template":"lying-builder","mutation":"none","outcomes":["success","success","success"],"reasons":["ALLOWED","ALLOWED","ALLOWED"]}
+]

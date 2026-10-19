@@ -1,0 +1,14 @@
+.venv/
+.local/
+data/
+build/
+artifacts/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+results/raw/*
+results/reports/*
+!results/raw/.gitkeep
+!results/reports/.gitkeep
+policy/generated/

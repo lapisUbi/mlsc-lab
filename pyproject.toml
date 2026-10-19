@@ -1,0 +1,13 @@
+[build-system]
+requires = ["setuptools==84.0.0", "wheel==0.48.0"]
+build-backend = "setuptools.build_meta"
+[project]
+name = "mlsc-lab"
+version = "0.1.0"
+description = "Local MLOps supply-chain admission laboratory"
+requires-python = ">=3.12,<3.13"
+[tool.setuptools.packages.find]
+where = ["src"]
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

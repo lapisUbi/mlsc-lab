@@ -1,0 +1,71 @@
+# MLSC lab
+
+Локальная исполняемая лаборатория безопасности цепочки поставки ML-модели.
+Python 3.12 / Linux x86_64. Проверено на Fedora, zsh; точки входа написаны на Python.
+
+```sh
+cd /home/lapis/Documents/Universität/Diploma/mlsc-lab
+./scripts/bootstrap
+./scripts/demo
+./scripts/test
+./scripts/pilot
+./scripts/demo-compose
+```
+
+`bootstrap` создаёт `.venv`, устанавливает 59 дистрибутивов по версиям и SHA-256
+в `requirements.lock`, включая pip/setuptools/wheel, затем editable-пакет без
+изоляции сборки и без повторного разрешения зависимостей. Нужен уже доступный
+`python3.12`; системный Python не заменяется. Lock предназначен для CPython 3.12,
+Linux x86_64 с glibc ≥ 2.34. Локально проверен Python 3.12.14; образ — Python 3.12.12.
+
+`demo` — одна команда после bootstrap: генерирует данные, обучает две совместимые
+модели, создаёт/переиспользует ключ, готовит подписанные fixtures, выполняет E1–E11
+в C0/C1/C2 и строит отчёт. Всего 39 проверок. `pilot` делает два повтора (78).
+Каждый запуск печатает JSON с путями `log`, `report`, `fixtures`, `protected_policy`.
+Каталоги уникальны; старые журналы, модели и ключи сохраняются.
+
+```sh
+.venv/bin/python -m mlsc_lab --help
+.venv/bin/python -m mlsc_lab doctor
+.venv/bin/python -m mlsc_lab keygen
+.venv/bin/python -m mlsc_lab data --output data/my-snapshot.csv
+.venv/bin/python -m mlsc_lab train --data data/my-snapshot.csv --output build/my-training
+.venv/bin/python -m mlsc_lab pack --training build/my-training --output artifacts/my-release
+.venv/bin/python -m mlsc_lab sign --release artifacts/my-release
+```
+
+Имена в последнем блоке — пример последовательного ручного использования API;
+при повторении используйте новые output paths. Для полностью автоматического
+запуска используйте `scripts/demo`; он также создаёт политику из нашего training record.
+Команды `run`/`verify` принимают `--release PATH --policy PATH`; `--public-key`
+по умолчанию `trust/public.pem`. Реальные пути конкретного запуска находятся в
+его `experiment.json` и JSON, напечатанном demo. `verify` не загружает модель.
+
+```sh
+.venv/bin/python -m mlsc_lab fixtures
+.venv/bin/python -m mlsc_lab experiment --repetitions 2
+./scripts/pilot --formal
+.venv/bin/python -m mlsc_lab report --log results/raw/RUN_ID/trials.jsonl
+```
+
+`RUN_ID` обозначает существующий ID, напечатанный demo; report принимает только
+существующий фактический журнал. `--formal` допускается лишь при чистой Git-ревизии.
+Первые прогоны с `code_commit=null` сохраняются как developmental. Новые коммиты
+не переписывают происхождение ранее обученных моделей.
+
+Результаты `run`: exit 0 — inference, 2 — admission rejection, 1 — infrastructure
+failure. Проверять нужно и exit code, и JSON по `schemas/result.json`. C2 является
+режимом по умолчанию. Для исследований: `--mode C0 --research` или `--mode C1 --research`.
+
+Контейнерный runner последовательно завершает signer → mutation → consumer,
+проверяет exit status и фактические mounts через inspect. Сначала пробует доступный
+Docker, затем существующий rootless Podman; права хоста не меняет. Выполняет E1/E2/E7.
+`compose.yaml` содержит те же роли и ограничения; runner валидирует его через
+`docker compose config`, а запуск делает явными OCI-командами. Обычный `compose up`
+не используется, поскольку готовность сервисов не означает завершение задания.
+Без доступного engine локальные тесты и отчёты остаются рабочими.
+
+См. [что реально построено](docs/WHAT_WAS_BUILT_RU.md),
+[HTML-объяснение](docs/WHAT_WAS_BUILT_RU.html), [статус](docs/status.json),
+[ручные действия и ограничения](docs/MANUAL_ACTIONS_RU.md),
+[контракт](docs/project-contract.md), [решения и проверенные API](docs/DECISIONS_RU.md).

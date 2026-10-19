@@ -1,0 +1,459 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "run_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512
+    },
+    "trial_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512
+    },
+    "scenario_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512
+    },
+    "repetition": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "mode": {
+      "enum": [
+        "C0",
+        "C1",
+        "C2"
+      ]
+    },
+    "expected": {
+      "enum": [
+        "success",
+        "admission_rejection"
+      ]
+    },
+    "expected_loader": {
+      "type": "boolean"
+    },
+    "expected_reason": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512
+    },
+    "matched": {
+      "type": "boolean"
+    },
+    "process_exit_code": {
+      "type": "integer"
+    },
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "type": "integer",
+          "const": 1
+        },
+        "operation": {
+          "enum": [
+            "run",
+            "verify"
+          ]
+        },
+        "mode": {
+          "enum": [
+            "C0",
+            "C1",
+            "C2"
+          ]
+        },
+        "outcome": {
+          "enum": [
+            "success",
+            "admission_rejection",
+            "infrastructure_failure"
+          ]
+        },
+        "exit_code": {
+          "enum": [
+            0,
+            1,
+            2
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "loader_called": {
+          "type": "boolean"
+        },
+        "predictions": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "enum": [
+                  0,
+                  1
+                ]
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "probabilities": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "source": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "code_commit": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{40,64}$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "dirty": {
+              "type": "boolean"
+            },
+            "tree_sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "developmental": {
+              "type": "boolean"
+            },
+            "git_status": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "code_commit",
+            "dirty",
+            "tree_sha256",
+            "developmental",
+            "git_status"
+          ]
+        },
+        "release_sha256": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "config_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "sizes": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "timings": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "staging": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "signature_integrity": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "policy": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "format_input": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "load_inference": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "total": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "staging",
+            "signature_integrity",
+            "policy",
+            "format_input",
+            "load_inference",
+            "total"
+          ]
+        },
+        "environment": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "python": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            },
+            "platform": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            },
+            "machine": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            },
+            "packages": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "numpy": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 512
+                },
+                "scikit-learn": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 512
+                },
+                "skops": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 512
+                },
+                "model-signing": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 512
+                },
+                "jsonschema": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 512
+                },
+                "pytest": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 512
+                }
+              },
+              "required": [
+                "numpy",
+                "scikit-learn",
+                "skops",
+                "model-signing",
+                "jsonschema",
+                "pytest"
+              ]
+            }
+          },
+          "required": [
+            "python",
+            "platform",
+            "machine",
+            "packages"
+          ]
+        },
+        "training_source": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "code_commit": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{40,64}$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "dirty": {
+                  "type": "boolean"
+                },
+                "tree_sha256": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                },
+                "developmental": {
+                  "type": "boolean"
+                },
+                "git_status": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "code_commit",
+                "dirty",
+                "tree_sha256",
+                "developmental",
+                "git_status"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "developmental": {
+          "type": "boolean"
+        },
+        "staged_path": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "schema_version",
+        "operation",
+        "mode",
+        "outcome",
+        "exit_code",
+        "reason",
+        "loader_called",
+        "predictions",
+        "probabilities",
+        "source",
+        "release_sha256",
+        "config_sha256",
+        "sizes",
+        "timings",
+        "environment",
+        "training_source",
+        "developmental",
+        "staged_path"
+      ]
+    },
+    "storage_model_before_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "storage_model_after_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    }
+  },
+  "required": [
+    "schema_version",
+    "run_id",
+    "trial_id",
+    "scenario_id",
+    "repetition",
+    "mode",
+    "expected",
+    "expected_loader",
+    "expected_reason",
+    "matched",
+    "process_exit_code",
+    "result"
+  ]
+}

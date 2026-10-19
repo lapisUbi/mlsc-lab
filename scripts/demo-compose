@@ -1,0 +1,9 @@
+#!/usr/bin/env python3
+"""Build and execute to completion. Prefer Docker; use rootless Podman if needed."""
+from pathlib import Path
+import os,sys
+root=Path(__file__).resolve().parents[1]; os.chdir(root)
+if Path(sys.executable).resolve()!=Path(root/'.venv/bin/python').resolve():
+    os.execv(str(root/'.venv/bin/python'),[str(root/'.venv/bin/python'),__file__,*sys.argv[1:]])
+from mlsc_lab.containers import run
+raise SystemExit(run())

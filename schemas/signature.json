@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "mediaType": {
+      "const": "application/vnd.dev.sigstore.bundle.v0.3+json"
+    },
+    "verificationMaterial": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "publicKey": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "hint": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          },
+          "required": [
+            "hint"
+          ]
+        },
+        "tlogEntries": {
+          "type": "array",
+          "maxItems": 0
+        }
+      },
+      "required": [
+        "publicKey",
+        "tlogEntries"
+      ]
+    },
+    "dsseEnvelope": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "payload": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1048576,
+          "pattern": "^[A-Za-z0-9+/]+={0,2}$"
+        },
+        "payloadType": {
+          "const": "application/vnd.in-toto+json"
+        },
+        "signatures": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "sig": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1048576,
+                "pattern": "^[A-Za-z0-9+/]+={0,2}$"
+              },
+              "keyid": {
+                "const": ""
+              }
+            },
+            "required": [
+              "sig",
+              "keyid"
+            ]
+          },
+          "minItems": 1,
+          "maxItems": 1,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "payload",
+        "payloadType",
+        "signatures"
+      ]
+    }
+  },
+  "required": [
+    "mediaType",
+    "verificationMaterial",
+    "dsseEnvelope"
+  ]
+}

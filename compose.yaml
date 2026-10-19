@@ -1,0 +1,31 @@
+name: mlsc-lab
+x-job: &job
+  image: mlsc-lab:local
+  build: .
+  user: "${LAB_UID:-1000}:${LAB_GID:-1000}"
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  network_mode: none
+  tmpfs: [/tmp:rw,noexec,nosuid,size=64m,mode=1777]
+services:
+  signer:
+    <<: *job
+    command: [signer]
+    volumes:
+      - ${LAB_ARTIFACTS:?set by runner}:/artifacts:rw,z
+      - ${LAB_PRIVATE_KEY:?set by runner}:/keys/private.pem:ro,z
+  mutation:
+    <<: *job
+    command: [mutation]
+    volumes:
+      - ${LAB_ARTIFACTS:?set by runner}:/artifacts:rw,z
+  consumer:
+    <<: *job
+    command: [consumer]
+    volumes:
+      - ${LAB_ARTIFACTS:?set by runner}:/artifacts:ro,z
+      - ${LAB_PUBLIC_KEY:?set by runner}:/trust/public.pem:ro,z
+      - ${LAB_POLICY:?set by runner}:/policy/current.json:ro,z
+      - ${LAB_STAGING:?set by runner}:/staging:rw,z
+      - ${LAB_RESULTS:?set by runner}:/results:rw,z

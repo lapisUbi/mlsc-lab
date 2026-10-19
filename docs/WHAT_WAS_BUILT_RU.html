@@ -1,0 +1,202 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MLSC lab — что построено</title><style>body{font:17px/1.6 system-ui;max-width:1100px;margin:40px auto;padding:0 22px;color:#182337;background:#fafbfc}h1,h2{line-height:1.25}a{color:#0756a1}table{border-collapse:collapse;width:100%;font-size:14px;display:block;overflow-x:auto}td,th{border:1px solid #ccd4df;padding:9px;text-align:left}th{background:#e9f0f7}code{background:#e9eef3;padding:2px 4px;overflow-wrap:anywhere}pre{overflow:auto}</style></head><body><h1>Что реально построено</h1>
+<p>Лаборатория MLSC lab реализована в этом репозитории и запущена локально. Текущий
+отчёт содержит <strong>39/39 совпавших исходов</strong>, инфраструктурных ошибок
+<strong>0</strong>. Pytest: <strong>128 passed</strong>, exit <strong>0</strong>.
+Это факты сохранённых запусков, а не обещания будущего исполнения.</p>
+<h2>Проверенные результаты</h2>
+<table>
+<thead>
+<tr>
+<th>Результат</th>
+<th>Состояние</th>
+<th>Фактическое доказательство</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Полный local demo / pilot</td>
+<td>implemented+verified</td>
+<td><a href="../results/raw/experiment-20261019T185534-bd57bfbc359f/trials.jsonl">JSONL</a>, <a href="../results/reports/report-20261019T185724-e2b4962761ee/trials.csv">CSV</a>, <a href="../results/reports/report-20261019T185724-e2b4962761ee/report.html">отчёт</a></td>
+</tr>
+<tr>
+<td>Тесты безопасности</td>
+<td>implemented+verified</td>
+<td><a href="../results/raw/tests-20261019T185557-53f7f03705cf/pytest.txt">pytest</a>, <a href="../tests/test_gate.py">test_gate.py</a></td>
+</tr>
+<tr>
+<td>model-signing local-key smoke</td>
+<td>implemented+verified</td>
+<td><a href="../results/raw/backend-smoke/result.json">sign=0 / verify=0 / tamper=1</a></td>
+</tr>
+<tr>
+<td>Hash-pinned bootstrap</td>
+<td>implemented+verified</td>
+<td><a href="../results/raw/validation-initial/bootstrap.txt">лог повторной установки</a>, <a href="../requirements.lock">lock</a></td>
+</tr>
+<tr>
+<td>Контейнеры E1/E2/E7 через podman</td>
+<td>implemented+verified</td>
+<td><a href="../results/raw/containers-20261019T185145-79a3986266fc/status.json">status</a>, <a href="../results/raw/containers-20261019T185145-79a3986266fc/signer-inspect.json">mounts signer</a>, <a href="../results/raw/containers-20261019T185145-79a3986266fc/mutation-inspect.json">mutation</a>, <a href="../results/raw/containers-20261019T185145-79a3986266fc/consumer-inspect.json">consumer</a></td>
+</tr>
+<tr>
+<td>Docker Engine</td>
+<td>blocked; безопасная альтернатива Podman проверена</td>
+<td><a href="../results/raw/containers-20261019T185145-79a3986266fc/engine-diagnostics.json">диагностика</a>, <a href="MANUAL_ACTIONS_RU.md">ручное действие</a></td>
+</tr>
+<tr>
+<td>Compose configuration</td>
+<td>implemented+verified</td>
+<td><a href="../results/raw/containers-20261019T185145-79a3986266fc/compose-config-check.json">docker compose config</a></td>
+</tr>
+<tr>
+<td>Исполнение через compose up/run</td>
+<td>implemented+unverified</td>
+<td>Не запускалось; jobs выполнены последовательным OCI runner</td>
+</tr>
+<tr>
+<td>Реальные intrusion detection / произвольное poisoning / backdoors / dishonest builder / host-root compromise</td>
+<td>out-of-scope</td>
+<td><a href="project-contract.md">контракт и модель угроз</a></td>
+</tr>
+</tbody>
+</table>
+<h2>От данных до допуска</h2>
+<p><a href="../src/mlsc_lab/build.py">build.data / build.train / build.pack</a> создают фиксированный
+CSV (2000 строк, 10 числовых признаков, seed 41), читают именно сохранённые байты,
+хешируют их и обучают StandardScaler + LogisticRegression. Stratified split seed 42
+предшествует обучению scaler; test_size=0.25. Сравниваются predictions и predict_proba
+до и после skops на <a href="../configs/request.json">фиксированном запросе</a>.
+Точность на synthetic holdout хранится в training-record и не является результатом
+на реальных атаках. <a href="../tests/test_gate.py">Тест снимка/упаковки</a>:
+<code>test_dataset_exact_snapshot_reproducible</code>, <code>test_pack_does_not_relabel_or_accept_changed_outputs</code>.</p>
+<p>Релиз содержит <code>payload/model.skops</code>, <code>input_schema.json</code>, <code>provenance.json</code>,
+<code>requirements.lock</code>; <code>signature.json</code> вынесен за payload. Provenance сохраняет
+фактическую source identity обучения, хеш данных, lock, параметры, builder/run/release
+IDs и хеши training outputs. <code>pack</code> сверяет training-record и байты файлов.
+<a href="../schemas/provenance.json">JSON Schema</a> запрещает дополнительные поля, неизвестную
+версию и неверные типы; <a href="../src/mlsc_lab/common.py">common.parse_json</a> дополнительно
+запрещает повторные ключи, NaN/Infinity и переполнение до infinity.</p>
+<p><a href="../src/mlsc_lab/crypto.py">crypto.keygen / crypto.backend</a> используют cryptography
+EC P-256 и настоящий model-signing 1.1.1. Лабораторный ключ находится в
+<code>.local/keys/private.pem</code> (0600), публичный — <a href="../trust/public.pem">trust/public.pem</a>.
+Повторный запуск сохраняет ключи, неполная/несовпадающая пара даёт ошибку.
+Приватный ключ исключён <a href="../.gitignore">.gitignore</a> и <a href="../.dockerignore">.dockerignore</a>,
+не включён в релиз или образ. Секреты не требуются mutation/consumer.</p>
+<p><a href="../src/mlsc_lab/staging.py">staging.stage</a> покомпонентно открывает каталоги через
+O_NOFOLLOW/O_DIRECTORY, читает через dir_fd и O_NONBLOCK, проверяет fstat/nlink,
+ограничивает имена, число файлов, размеры и суммарные байты. Закрытый набор файлов
+отклоняет скрытые/лишние записи, каталоги, симлинки, hardlinks, FIFO и sockets.
+Стандартные лимиты: файл 2 MiB, всего 8 MiB, до 5 файлов; ZIP — до 128 членов,
+распаковано до 8 MiB. Приватный staging 0700, владелец — текущий потребитель.
+Поддерживаемая платформа — Linux; перенос гарантий на Windows/macOS не заявлен.
+Пользователь того же UID вне контейнера считается доверенным; контейнерные роли
+изолируются mounts. Корневой доступ и компрометация consumer вне модели угроз.</p>
+<p><a href="../src/mlsc_lab/consumer.py">consumer.consume</a> — один путь для всех режимов.
+C0 пропускает только криптографию и policy, C1 добавляет pinned-key подпись и
+целостность, C2 добавляет policy и является default. C0/C1 требуют <code>--research</code>.
+Формат, ZIP bounds, вход и staging общие. Загрузка всегда идёт из того же снимка;
+источник после проверки не открывается. <code>loader_called=True</code> ставится непосредственно
+перед <code>skops.io.load</code>. Проверенный дополнительный allowlist пуст: типам из
+<code>get_untrusted_types</code> автоматически не доверяют. <code>verify</code> не авторизует последующий run.</p>
+<p><a href="../src/mlsc_lab/build.py">build.provision_policy</a> вызывается из доверенной подготовки
+на основании нашего training-record. Политики основных запусков находятся в
+<code>policy/generated/&lt;run_id&gt;/</code>, вне disposable release storage. Проверяются model_id,
+release allowlist, dataset, builder, точный input schema, lock и source identity.
+Для clean runs требуются approved commit и source digest; developmental policy
+явно закрепляет digest, null commit не работает как wildcard. E9 получает отдельную
+заранее подготовленную политику, автоматического принятия обновлений нет.</p>
+<h2>Что показывают сценарии</h2>
+<p><a href="../experiments/scenarios.json">Независимо заданные ожидания</a>,
+<a href="../src/mlsc_lab/fixtures.py">trusted fixtures</a>, <a href="../src/mlsc_lab/mutation.py">мутации без key API</a>,
+<a href="../tests/test_gate.py">реальные сценарные тесты</a>.</p>
+<table>
+<thead>
+<tr>
+<th>Сценарий</th>
+<th>Ожидание C0 / C1 / C2</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>E1 разрешённый релиз</td>
+<td>allow / allow / allow</td>
+</tr>
+<tr>
+<td>E2 другая корректная совместимая модель, старая подпись</td>
+<td>allow / reject / reject</td>
+</tr>
+<tr>
+<td>E3 валидная provenance изменена после подписи</td>
+<td>allow / reject / reject</td>
+</tr>
+<tr>
+<td>E4 модель + самодельный checksum вместо подписи</td>
+<td>allow / reject / reject</td>
+</tr>
+<tr>
+<td>E5 отсутствие подписи; отдельно чужой ключ</td>
+<td>allow / reject / reject</td>
+</tr>
+<tr>
+<td>E6 trusted signature, запрещённый model_id</td>
+<td>allow / allow / reject</td>
+</tr>
+<tr>
+<td>E7 отдельно dataset и source digest</td>
+<td>allow / allow / reject</td>
+</tr>
+<tr>
+<td>E8 старый подписанный release исключён policy</td>
+<td>allow / allow / reject</td>
+</tr>
+<tr>
+<td>E9 новое обучение и отдельно одобренная policy</td>
+<td>allow / allow / allow</td>
+</tr>
+<tr>
+<td>E10 исходное хранилище изменено после staging</td>
+<td>allow / allow / allow; общий staged snapshot</td>
+</tr>
+<tr>
+<td>E11 trusted builder подписывает ложную provenance</td>
+<td>allow / allow / allow; предел доверия</td>
+</tr>
+</tbody>
+</table>
+<p>E11 не обозначает обнаружение poisoning: подпись удостоверяет происхождение
+заявления, а не его правдивость. Замена модели в E2 меняет predict_proba; C0 загружает
+её как валидную модель. E10 проверяет общий механизм staging, а не дополнительную
+защиту C2. Тесты также моделируют symlink substitution между listing/open,
+изменение при копировании и замену всего source directory после staging.</p>
+<h2>Журналы, воспроизводимость и контейнеры</h2>
+<p><a href="../src/mlsc_lab/experiment.py">experiment.experiment / decode_worker / report</a>
+запускают mutation и consumer отдельными процессами. Проверяются JSON по
+<a href="../schemas/result.json">result schema</a>, <a href="../schemas/trial.json">trial schema</a> и реальные
+exit codes: 0 success, 2 admission rejection, 1 infrastructure failure. Argparse,
+crash и timeout не становятся «обнаруженными атаками». Сохраняются run/trial IDs,
+ожидания/факты, reason, loader flag, source state, package environment, release/config
+digests, размеры, монотонные timings. Более ранний trial format допускает отсутствие
+дополнительных before/after storage hashes; новые E10 записывают оба.</p>
+<p>Последний отчёт: developmental=True; commits:
+<code>null</code>. Старые developmental результаты сохранены.
+<code>--formal</code> проверяет чистоту ревизии до подготовки и во время эксперимента. Речь о
+пилоте из 39 наблюдений: статистические выводы о производительности не заявлены.
+Отдельных времён signature и hashing backend не предоставляет; записан совместный
+signature_integrity, недоступные части равны null. Отчёты строятся только из JSONL.</p>
+<p><a href="../Dockerfile">Dockerfile</a>, <a href="../compose.yaml">compose.yaml</a>,
+<a href="../src/mlsc_lab/containers.py">containers.run</a> и <a href="../src/mlsc_lab/container_job.py">container_job.main</a>
+используют базовый образ <code>docker.io/library/python:3.12.12-slim-bookworm@sha256:2986c55feb36e6cae00fa1fefb454283e4b33f35e75ff8bdd123b134130be301</code>; фактический base ID:
+<code>9cb180cb36bd45dc786105b834d3cb5f3b1d69a6a63c79ca10fc64f108aa649a</code>. Non-root jobs, read-only rootfs, cap_drop ALL,
+no-new-privileges, network none. Только signer получает private key readonly;
+mutation получает лишь disposable storage writable; consumer получает storage,
+public key и policy readonly, отдельные staging/results writable. Нет socket,
+privileged mode или full-repository mount. Inspect проверяет фактические mounts.
+Каждый job завершается до следующего. В образе без Git consumer source commit=null,
+developmental=true; исходная host training provenance не переименовывается.</p>
+<h2>Входные команды и границы</h2>
+<p><a href="../README.md">README</a> содержит проверенные команды bootstrap/demo/test/pilot/demo-compose
+и все публичные subcommands <code>python -m mlsc_lab</code>. <a href="DECISIONS_RU.md">Решения/API</a>,
+<a href="status.json">машиночитаемый статус</a>, <a href="MANUAL_ACTIONS_RU.md">ручные действия</a>.
+Прототип не включает Kubernetes, MLflow, cloud, web UI, LLM training, production KMS,
+управление отзывом ключей, внешнюю публикацию или защиту от root.</p>
+</body></html>

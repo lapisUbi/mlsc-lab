@@ -1,0 +1,113 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "_type": {
+      "const": "https://in-toto.io/Statement/v1"
+    },
+    "subject": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "const": "payload"
+          },
+          "digest": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              }
+            },
+            "required": [
+              "sha256"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "digest"
+        ]
+      },
+      "minItems": 1,
+      "maxItems": 1,
+      "uniqueItems": true
+    },
+    "predicateType": {
+      "const": "https://model_signing/signature/v1.0"
+    },
+    "predicate": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "serialization": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "allow_symlinks": {
+              "const": false
+            },
+            "method": {
+              "const": "files"
+            },
+            "hash_type": {
+              "const": "sha256"
+            }
+          },
+          "required": [
+            "allow_symlinks",
+            "method",
+            "hash_type"
+          ]
+        },
+        "resources": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "enum": [
+                  "model.skops",
+                  "input_schema.json",
+                  "provenance.json",
+                  "requirements.lock"
+                ]
+              },
+              "algorithm": {
+                "const": "sha256"
+              },
+              "digest": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              }
+            },
+            "required": [
+              "name",
+              "algorithm",
+              "digest"
+            ]
+          },
+          "minItems": 4,
+          "maxItems": 4,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "serialization",
+        "resources"
+      ]
+    }
+  },
+  "required": [
+    "_type",
+    "subject",
+    "predicateType",
+    "predicate"
+  ]
+}

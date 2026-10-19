@@ -1,0 +1,5 @@
+#!/usr/bin/env python3
+from pathlib import Path
+import os,sys
+root=Path(__file__).resolve().parents[1]; os.chdir(root)
+os.execv(str(root/'.venv/bin/python'),[str(root/'.venv/bin/python'),'-m','mlsc_lab','experiment','--repetitions','2',*sys.argv[1:]])
