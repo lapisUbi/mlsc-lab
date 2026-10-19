@@ -9,14 +9,14 @@
 
 | Результат | Состояние | Фактическое доказательство |
 |---|---|---|
-| Полный local demo / pilot | implemented+verified | [JSONL](../results/raw/experiment-20261019T185830-31b3f22030f9/trials.jsonl), [CSV](../results/reports/report-20261019T190227-c25a7664bb71/trials.csv), [отчёт](../results/reports/report-20261019T190227-c25a7664bb71/report.html) |
+| Полный local demo / pilot | implemented+verified | [JSONL](../results/raw/experiment-20261019T191122-e4e2fcc78d4f/trials.jsonl), [CSV](../results/reports/report-20261019T191554-938bd5ec5718/trials.csv), [отчёт](../results/reports/report-20261019T191554-938bd5ec5718/report.html) |
 | Тесты безопасности | implemented+verified | [pytest](../results/raw/tests-20261019T185857-235477f8c8ce/pytest.txt), [test_gate.py](../tests/test_gate.py) |
 | model-signing local-key smoke | implemented+verified | [sign=0 / verify=0 / tamper=1](../results/raw/backend-smoke/result.json) |
 | Hash-pinned bootstrap | implemented+verified | [лог повторной установки](../results/raw/validation-initial/bootstrap.txt), [lock](../requirements.lock) |
-| Контейнеры E1/E2/E7 через docker | implemented+verified | [status](../results/raw/containers-20261019T190629-8ecd95d3e015/status.json), [mounts signer](../results/raw/containers-20261019T190629-8ecd95d3e015/signer-inspect.json), [mutation](../results/raw/containers-20261019T190629-8ecd95d3e015/mutation-inspect.json), [consumer](../results/raw/containers-20261019T190629-8ecd95d3e015/consumer-inspect.json) |
-| Docker Engine | implemented+verified | [диагностика](../results/raw/containers-20261019T190629-8ecd95d3e015/engine-diagnostics.json), [ручное действие](MANUAL_ACTIONS_RU.md) |
-| Compose configuration | implemented+verified | [docker compose config](../results/raw/containers-20261019T190629-8ecd95d3e015/compose-config-check.json) |
-| Последовательное исполнение Compose | implemented+verified | [фактический статус](../results/raw/compose-20261019t190923-a6f9e122163d/status.json) |
+| Контейнеры E1/E2/E7 через docker | implemented+verified | [status](../results/raw/containers-20261019T191123-568ece72def6/status.json), [mounts signer](../results/raw/containers-20261019T191123-568ece72def6/signer-inspect.json), [mutation](../results/raw/containers-20261019T191123-568ece72def6/mutation-inspect.json), [consumer](../results/raw/containers-20261019T191123-568ece72def6/consumer-inspect.json) |
+| Docker Engine | implemented+verified | [диагностика](../results/raw/containers-20261019T191123-568ece72def6/engine-diagnostics.json), [ручное действие](MANUAL_ACTIONS_RU.md) |
+| Compose configuration | implemented+verified | [docker compose config](../results/raw/containers-20261019T191123-568ece72def6/compose-config-check.json) |
+| Последовательное исполнение Compose | implemented+verified | [фактический статус](../results/raw/compose-20261019t191421-d8dc2fed6543/status.json) |
 | Реальные intrusion detection / произвольное poisoning / backdoors / dishonest builder / host-root compromise | out-of-scope | [контракт и модель угроз](project-contract.md) |
 
 ## От данных до допуска
@@ -109,7 +109,7 @@ digests, размеры, монотонные timings. Более ранний t
 дополнительных before/after storage hashes; новые E10 записывают оба.
 
 Последний отчёт: developmental=False; commits:
-`3bf128befd4a59138978ed2d0a3abb9418c84972`. Старые developmental результаты сохранены.
+`80dc12d45568b33d40d74ccdf04c6190e400339e`. Старые developmental результаты сохранены.
 `--formal` проверяет чистоту ревизии до подготовки и во время эксперимента. Речь о
 пилоте из 78 наблюдений: статистические выводы о производительности не заявлены.
 Отдельных времён signature и hashing backend не предоставляет; записан совместный
