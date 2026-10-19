@@ -1,0 +1,45 @@
+#!/usr/bin/env python3
+"""Validate Compose jobs against the most recent successful Docker build evidence."""
+from pathlib import Path
+import os,sys
+root=Path(__file__).resolve().parents[1]; os.chdir(root)
+if Path(sys.executable).resolve()!=Path(root/'.venv/bin/python').resolve():
+    os.execv(str(root/'.venv/bin/python'),[str(root/'.venv/bin/python'),__file__])
+import json,subprocess,shutil
+from mlsc_lab.common import ROOT,unique_id,write_json,read_json,validate
+uid=unique_id('compose').lower(); out=ROOT/'results/raw'/uid; out.mkdir()
+try:
+    previous=max([p.parent for p in (ROOT/'results/raw').glob('containers-*/status.json') if (s:=read_json(p)).get('engine')=='docker' and s.get('status')=='verified'],key=lambda p:p.stat().st_mtime)
+    consumer=json.loads(read_json(previous/'consumer-inspect.json')['stdout'])[0]
+    mounts={x['Destination']:Path(x['Source']) for x in consumer['Mounts'] if x['Type']=='bind'}
+    fixtures=mounts['/policy/current.json'].parents[1]
+    work=ROOT/'artifacts'/uid; storage=work/'storage'; storage.mkdir(parents=True); staging=work/'staging'; staging.mkdir(mode=0o700); results=out/'consumer'; results.mkdir()
+    for case,template in [('E1','base'),('E7','dataset')]:
+        shutil.copytree(fixtures/'templates'/template,storage/case); (storage/case/'signature.json').unlink()
+    shutil.copyfile(fixtures/'training/alternate/model.skops',storage/'alternate.skops')
+    env={**os.environ,'LAB_UID':str(os.getuid()),'LAB_GID':str(os.getgid()),'LAB_WHEELS':str(previous/'dependency-context'),'LAB_ARTIFACTS':str(storage),'LAB_PRIVATE_KEY':str(ROOT/'.local/keys/private.pem'),'LAB_PUBLIC_KEY':str(ROOT/'trust/public.pem'),'LAB_POLICY':str(mounts['/policy/current.json']),'LAB_STAGING':str(staging),'LAB_RESULTS':str(results)}
+    def command(args,label):
+        p=subprocess.run(args,env=env,capture_output=True,text=True,timeout=180); write_json(out/(label+'.json'),{'argv':args,'exit_code':p.returncode,'stdout':p.stdout,'stderr':p.stderr})
+        if p.returncode: raise RuntimeError(label+' failed; see '+str(out/(label+'.json')))
+        return p.stdout
+    image=json.loads(command(['docker','image','inspect','mlsc-lab:local'],'image-inspect'))[0]
+    assert image['Id']==read_json(previous/'status.json')['image_id']
+    for role in ['signer','mutation','consumer']:
+        name=uid+'-'+role
+        command(['docker','compose','-p',uid,'run','--no-deps','--name',name,'-d',role],role+'-create')
+        try:
+            code=command(['docker','wait',name],role+'-wait'); assert code.strip()=='0'
+            command(['docker','logs',name],role+'-logs')
+            info=json.loads(command(['docker','inspect',name],role+'-inspect'))[0]
+            expected={'signer':{'/artifacts':True,'/keys/private.pem':False},'mutation':{'/artifacts':True},'consumer':{'/artifacts':False,'/trust/public.pem':False,'/policy/current.json':False,'/staging':True,'/results':True}}[role]
+            assert {x['Destination']:x['RW'] for x in info['Mounts'] if x['Type']=='bind'}==expected
+            assert info['Config']['User']==f'{os.getuid()}:{os.getgid()}'
+            assert info['HostConfig']['ReadonlyRootfs'] and not info['HostConfig']['Privileged']
+            assert info['HostConfig']['NetworkMode']=='none' and 'ALL' in info['HostConfig']['CapDrop']
+        finally: command(['docker','rm',name],role+'-remove')
+    for case,reason in [('E1','ALLOWED'),('E2','SIGNATURE_OR_INTEGRITY_INVALID'),('E7','POLICY_DATASET')]:
+        result=validate(read_json(results/(case+'.json')),'result'); assert result['reason']==reason
+    write_json(out/'status.json',{'status':'verified','engine':'docker-compose','image_id':image['Id'],'sequential_jobs':['signer','mutation','consumer'],'scenarios':['E1','E2','E7'],'mount_restrictions_verified':True,'compose_runtime_executed':True})
+    print(json.dumps({'status':'verified','evidence':str(out)}))
+except Exception as e:
+    write_json(out/'status.json',{'status':'infrastructure_failure','reason':str(e)}); print(out); raise

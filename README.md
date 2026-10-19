@@ -69,3 +69,18 @@ Docker, затем существующий rootless Podman; права хост
 [HTML-объяснение](docs/WHAT_WAS_BUILT_RU.html), [статус](docs/status.json),
 [ручные действия и ограничения](docs/MANUAL_ACTIONS_RU.md),
 [контракт](docs/project-contract.md), [решения и проверенные API](docs/DECISIONS_RU.md).
+
+Для проверки именно Docker Desktop в этой среде использовались команды:
+
+```sh
+systemctl --user start docker-desktop
+DOCKER_CONTEXT=desktop-linux ./scripts/demo-compose
+DOCKER_CONTEXT=desktop-linux ./scripts/check-compose
+```
+
+Runner загружает/проверяет wheels по lock на хосте, передаёт только эти публичные
+пакеты как отдельный `wheelhouse` build context и устанавливает их в образ offline
+с повторной проверкой hashes. Это обходит медленную загрузку пакетов внутри VM,
+сохраняя изоляцию. `.local/keys` никогда не попадает в этот context.
+`check-compose` использует последний успешно проверенный Docker image и независимо
+выполняет роли через Compose, ожидая exit codes и проверяя mounts.

@@ -1,13 +1,16 @@
 name: mlsc-lab
 x-job: &job
   image: mlsc-lab:local
-  build: .
+  build:
+    context: .
+    additional_contexts:
+      wheelhouse: ${LAB_WHEELS:?set by runner}
   user: "${LAB_UID:-1000}:${LAB_GID:-1000}"
   read_only: true
   cap_drop: [ALL]
   security_opt: [no-new-privileges:true]
   network_mode: none
-  tmpfs: [/tmp:rw,noexec,nosuid,size=64m,mode=1777]
+  tmpfs: ["/tmp:rw,noexec,nosuid,size=64m,mode=1777"]
 services:
   signer:
     <<: *job

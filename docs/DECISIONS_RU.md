@@ -41,3 +41,14 @@
 [train_test_split](https://scikit-learn.org/stable/modules/generated/sklearn.model_selection.train_test_split.html),
 [jsonschema](https://python-jsonschema.readthedocs.io/en/stable/validate/),
 [Podman run](https://docs.podman.io/en/latest/markdown/podman-run.1.html).
+
+Дополнительная фактическая диагностика: Docker Desktop удалось запустить штатной
+командой `systemctl --user start docker-desktop`, без изменения групп/прав socket.
+Загрузка пакетов внутри Docker VM была медленной, поэтому Dockerfile получает
+отдельный context только из hash-verified wheels и устанавливает их offline.
+Для Podman выбран COPY dependency context: bind mount зависимостей оказался
+недоступен; настройки SELinux не ослаблялись. Compose tmpfs записан одной quoted
+строкой: реальный запуск обнаружил, что unquoted YAML flow list разбивал параметры
+на отдельные mount paths. Исправления подтверждены повторным исполнением.
+Логи всех неудачных и успешных попыток сохранены в `results/raw/containers-*` и
+`results/raw/compose-*`; они не учитываются как обнаруженные атаки.

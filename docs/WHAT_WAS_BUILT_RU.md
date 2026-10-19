@@ -1,7 +1,7 @@
 # Что реально построено
 
 Лаборатория MLSC lab реализована в этом репозитории и запущена локально. Текущий
-отчёт содержит **39/39 совпавших исходов**, инфраструктурных ошибок
+отчёт содержит **78/78 совпавших исходов**, инфраструктурных ошибок
 **0**. Pytest: **128 passed**, exit **0**.
 Это факты сохранённых запусков, а не обещания будущего исполнения.
 
@@ -9,14 +9,14 @@
 
 | Результат | Состояние | Фактическое доказательство |
 |---|---|---|
-| Полный local demo / pilot | implemented+verified | [JSONL](../results/raw/experiment-20261019T185534-bd57bfbc359f/trials.jsonl), [CSV](../results/reports/report-20261019T185724-e2b4962761ee/trials.csv), [отчёт](../results/reports/report-20261019T185724-e2b4962761ee/report.html) |
-| Тесты безопасности | implemented+verified | [pytest](../results/raw/tests-20261019T185557-53f7f03705cf/pytest.txt), [test_gate.py](../tests/test_gate.py) |
+| Полный local demo / pilot | implemented+verified | [JSONL](../results/raw/experiment-20261019T185830-31b3f22030f9/trials.jsonl), [CSV](../results/reports/report-20261019T190227-c25a7664bb71/trials.csv), [отчёт](../results/reports/report-20261019T190227-c25a7664bb71/report.html) |
+| Тесты безопасности | implemented+verified | [pytest](../results/raw/tests-20261019T185857-235477f8c8ce/pytest.txt), [test_gate.py](../tests/test_gate.py) |
 | model-signing local-key smoke | implemented+verified | [sign=0 / verify=0 / tamper=1](../results/raw/backend-smoke/result.json) |
 | Hash-pinned bootstrap | implemented+verified | [лог повторной установки](../results/raw/validation-initial/bootstrap.txt), [lock](../requirements.lock) |
-| Контейнеры E1/E2/E7 через podman | implemented+verified | [status](../results/raw/containers-20261019T185145-79a3986266fc/status.json), [mounts signer](../results/raw/containers-20261019T185145-79a3986266fc/signer-inspect.json), [mutation](../results/raw/containers-20261019T185145-79a3986266fc/mutation-inspect.json), [consumer](../results/raw/containers-20261019T185145-79a3986266fc/consumer-inspect.json) |
-| Docker Engine | blocked; безопасная альтернатива Podman проверена | [диагностика](../results/raw/containers-20261019T185145-79a3986266fc/engine-diagnostics.json), [ручное действие](MANUAL_ACTIONS_RU.md) |
-| Compose configuration | implemented+verified | [docker compose config](../results/raw/containers-20261019T185145-79a3986266fc/compose-config-check.json) |
-| Исполнение через compose up/run | implemented+unverified | Не запускалось; jobs выполнены последовательным OCI runner |
+| Контейнеры E1/E2/E7 через docker | implemented+verified | [status](../results/raw/containers-20261019T190629-8ecd95d3e015/status.json), [mounts signer](../results/raw/containers-20261019T190629-8ecd95d3e015/signer-inspect.json), [mutation](../results/raw/containers-20261019T190629-8ecd95d3e015/mutation-inspect.json), [consumer](../results/raw/containers-20261019T190629-8ecd95d3e015/consumer-inspect.json) |
+| Docker Engine | implemented+verified | [диагностика](../results/raw/containers-20261019T190629-8ecd95d3e015/engine-diagnostics.json), [ручное действие](MANUAL_ACTIONS_RU.md) |
+| Compose configuration | implemented+verified | [docker compose config](../results/raw/containers-20261019T190629-8ecd95d3e015/compose-config-check.json) |
+| Последовательное исполнение Compose | implemented+verified | [фактический статус](../results/raw/compose-20261019t190923-a6f9e122163d/status.json) |
 | Реальные intrusion detection / произвольное poisoning / backdoors / dishonest builder / host-root compromise | out-of-scope | [контракт и модель угроз](project-contract.md) |
 
 ## От данных до допуска
@@ -108,22 +108,26 @@ crash и timeout не становятся «обнаруженными атак
 digests, размеры, монотонные timings. Более ранний trial format допускает отсутствие
 дополнительных before/after storage hashes; новые E10 записывают оба.
 
-Последний отчёт: developmental=True; commits:
-`null`. Старые developmental результаты сохранены.
+Последний отчёт: developmental=False; commits:
+`3bf128befd4a59138978ed2d0a3abb9418c84972`. Старые developmental результаты сохранены.
 `--formal` проверяет чистоту ревизии до подготовки и во время эксперимента. Речь о
-пилоте из 39 наблюдений: статистические выводы о производительности не заявлены.
+пилоте из 78 наблюдений: статистические выводы о производительности не заявлены.
 Отдельных времён signature и hashing backend не предоставляет; записан совместный
 signature_integrity, недоступные части равны null. Отчёты строятся только из JSONL.
 
 [Dockerfile](../Dockerfile), [compose.yaml](../compose.yaml),
 [containers.run](../src/mlsc_lab/containers.py) и [container_job.main](../src/mlsc_lab/container_job.py)
 используют базовый образ `docker.io/library/python:3.12.12-slim-bookworm@sha256:2986c55feb36e6cae00fa1fefb454283e4b33f35e75ff8bdd123b134130be301`; фактический base ID:
-`9cb180cb36bd45dc786105b834d3cb5f3b1d69a6a63c79ca10fc64f108aa649a`. Non-root jobs, read-only rootfs, cap_drop ALL,
+`sha256:2986c55feb36e6cae00fa1fefb454283e4b33f35e75ff8bdd123b134130be301`. Non-root jobs, read-only rootfs, cap_drop ALL,
 no-new-privileges, network none. Только signer получает private key readonly;
 mutation получает лишь disposable storage writable; consumer получает storage,
 public key и policy readonly, отдельные staging/results writable. Нет socket,
 privileged mode или full-repository mount. Inspect проверяет фактические mounts.
-Каждый job завершается до следующего. В образе без Git consumer source commit=null,
+Каждый job завершается до следующего. Wheels передаются отдельным build context,
+содержат только пакеты с хешами из lock; установка внутри образа выполняется offline
+с --require-hashes. Ни .local/keys, ни весь .local в context не передаются.
+[scripts/check-compose](../scripts/check-compose) отдельно проверяет те же задания через
+Compose с ожиданием завершения и проверкой mounts. В образе без Git consumer source commit=null,
 developmental=true; исходная host training provenance не переименовывается.
 
 ## Входные команды и границы

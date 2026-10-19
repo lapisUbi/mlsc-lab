@@ -1,6 +1,6 @@
 <!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MLSC lab — что построено</title><style>body{font:17px/1.6 system-ui;max-width:1100px;margin:40px auto;padding:0 22px;color:#182337;background:#fafbfc}h1,h2{line-height:1.25}a{color:#0756a1}table{border-collapse:collapse;width:100%;font-size:14px;display:block;overflow-x:auto}td,th{border:1px solid #ccd4df;padding:9px;text-align:left}th{background:#e9f0f7}code{background:#e9eef3;padding:2px 4px;overflow-wrap:anywhere}pre{overflow:auto}</style></head><body><h1>Что реально построено</h1>
 <p>Лаборатория MLSC lab реализована в этом репозитории и запущена локально. Текущий
-отчёт содержит <strong>39/39 совпавших исходов</strong>, инфраструктурных ошибок
+отчёт содержит <strong>78/78 совпавших исходов</strong>, инфраструктурных ошибок
 <strong>0</strong>. Pytest: <strong>128 passed</strong>, exit <strong>0</strong>.
 Это факты сохранённых запусков, а не обещания будущего исполнения.</p>
 <h2>Проверенные результаты</h2>
@@ -16,12 +16,12 @@
 <tr>
 <td>Полный local demo / pilot</td>
 <td>implemented+verified</td>
-<td><a href="../results/raw/experiment-20261019T185534-bd57bfbc359f/trials.jsonl">JSONL</a>, <a href="../results/reports/report-20261019T185724-e2b4962761ee/trials.csv">CSV</a>, <a href="../results/reports/report-20261019T185724-e2b4962761ee/report.html">отчёт</a></td>
+<td><a href="../results/raw/experiment-20261019T185830-31b3f22030f9/trials.jsonl">JSONL</a>, <a href="../results/reports/report-20261019T190227-c25a7664bb71/trials.csv">CSV</a>, <a href="../results/reports/report-20261019T190227-c25a7664bb71/report.html">отчёт</a></td>
 </tr>
 <tr>
 <td>Тесты безопасности</td>
 <td>implemented+verified</td>
-<td><a href="../results/raw/tests-20261019T185557-53f7f03705cf/pytest.txt">pytest</a>, <a href="../tests/test_gate.py">test_gate.py</a></td>
+<td><a href="../results/raw/tests-20261019T185857-235477f8c8ce/pytest.txt">pytest</a>, <a href="../tests/test_gate.py">test_gate.py</a></td>
 </tr>
 <tr>
 <td>model-signing local-key smoke</td>
@@ -34,24 +34,24 @@
 <td><a href="../results/raw/validation-initial/bootstrap.txt">лог повторной установки</a>, <a href="../requirements.lock">lock</a></td>
 </tr>
 <tr>
-<td>Контейнеры E1/E2/E7 через podman</td>
+<td>Контейнеры E1/E2/E7 через docker</td>
 <td>implemented+verified</td>
-<td><a href="../results/raw/containers-20261019T185145-79a3986266fc/status.json">status</a>, <a href="../results/raw/containers-20261019T185145-79a3986266fc/signer-inspect.json">mounts signer</a>, <a href="../results/raw/containers-20261019T185145-79a3986266fc/mutation-inspect.json">mutation</a>, <a href="../results/raw/containers-20261019T185145-79a3986266fc/consumer-inspect.json">consumer</a></td>
+<td><a href="../results/raw/containers-20261019T190629-8ecd95d3e015/status.json">status</a>, <a href="../results/raw/containers-20261019T190629-8ecd95d3e015/signer-inspect.json">mounts signer</a>, <a href="../results/raw/containers-20261019T190629-8ecd95d3e015/mutation-inspect.json">mutation</a>, <a href="../results/raw/containers-20261019T190629-8ecd95d3e015/consumer-inspect.json">consumer</a></td>
 </tr>
 <tr>
 <td>Docker Engine</td>
-<td>blocked; безопасная альтернатива Podman проверена</td>
-<td><a href="../results/raw/containers-20261019T185145-79a3986266fc/engine-diagnostics.json">диагностика</a>, <a href="MANUAL_ACTIONS_RU.md">ручное действие</a></td>
+<td>implemented+verified</td>
+<td><a href="../results/raw/containers-20261019T190629-8ecd95d3e015/engine-diagnostics.json">диагностика</a>, <a href="MANUAL_ACTIONS_RU.md">ручное действие</a></td>
 </tr>
 <tr>
 <td>Compose configuration</td>
 <td>implemented+verified</td>
-<td><a href="../results/raw/containers-20261019T185145-79a3986266fc/compose-config-check.json">docker compose config</a></td>
+<td><a href="../results/raw/containers-20261019T190629-8ecd95d3e015/compose-config-check.json">docker compose config</a></td>
 </tr>
 <tr>
-<td>Исполнение через compose up/run</td>
-<td>implemented+unverified</td>
-<td>Не запускалось; jobs выполнены последовательным OCI runner</td>
+<td>Последовательное исполнение Compose</td>
+<td>implemented+verified</td>
+<td><a href="../results/raw/compose-20261019t190923-a6f9e122163d/status.json">фактический статус</a></td>
 </tr>
 <tr>
 <td>Реальные intrusion detection / произвольное poisoning / backdoors / dishonest builder / host-root compromise</td>
@@ -177,21 +177,25 @@ crash и timeout не становятся «обнаруженными атак
 ожидания/факты, reason, loader flag, source state, package environment, release/config
 digests, размеры, монотонные timings. Более ранний trial format допускает отсутствие
 дополнительных before/after storage hashes; новые E10 записывают оба.</p>
-<p>Последний отчёт: developmental=True; commits:
-<code>null</code>. Старые developmental результаты сохранены.
+<p>Последний отчёт: developmental=False; commits:
+<code>3bf128befd4a59138978ed2d0a3abb9418c84972</code>. Старые developmental результаты сохранены.
 <code>--formal</code> проверяет чистоту ревизии до подготовки и во время эксперимента. Речь о
-пилоте из 39 наблюдений: статистические выводы о производительности не заявлены.
+пилоте из 78 наблюдений: статистические выводы о производительности не заявлены.
 Отдельных времён signature и hashing backend не предоставляет; записан совместный
 signature_integrity, недоступные части равны null. Отчёты строятся только из JSONL.</p>
 <p><a href="../Dockerfile">Dockerfile</a>, <a href="../compose.yaml">compose.yaml</a>,
 <a href="../src/mlsc_lab/containers.py">containers.run</a> и <a href="../src/mlsc_lab/container_job.py">container_job.main</a>
 используют базовый образ <code>docker.io/library/python:3.12.12-slim-bookworm@sha256:2986c55feb36e6cae00fa1fefb454283e4b33f35e75ff8bdd123b134130be301</code>; фактический base ID:
-<code>9cb180cb36bd45dc786105b834d3cb5f3b1d69a6a63c79ca10fc64f108aa649a</code>. Non-root jobs, read-only rootfs, cap_drop ALL,
+<code>sha256:2986c55feb36e6cae00fa1fefb454283e4b33f35e75ff8bdd123b134130be301</code>. Non-root jobs, read-only rootfs, cap_drop ALL,
 no-new-privileges, network none. Только signer получает private key readonly;
 mutation получает лишь disposable storage writable; consumer получает storage,
 public key и policy readonly, отдельные staging/results writable. Нет socket,
 privileged mode или full-repository mount. Inspect проверяет фактические mounts.
-Каждый job завершается до следующего. В образе без Git consumer source commit=null,
+Каждый job завершается до следующего. Wheels передаются отдельным build context,
+содержат только пакеты с хешами из lock; установка внутри образа выполняется offline
+с --require-hashes. Ни .local/keys, ни весь .local в context не передаются.
+<a href="../scripts/check-compose">scripts/check-compose</a> отдельно проверяет те же задания через
+Compose с ожиданием завершения и проверкой mounts. В образе без Git consumer source commit=null,
 developmental=true; исходная host training provenance не переименовывается.</p>
 <h2>Входные команды и границы</h2>
 <p><a href="../README.md">README</a> содержит проверенные команды bootstrap/demo/test/pilot/demo-compose

@@ -3,6 +3,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 from .common import ROOT,unique_id,write_json,read_json,digest
 from .fixtures import prepare
 
@@ -29,7 +30,18 @@ def run():
         if p.returncode: raise RuntimeError(name+' failed; see '+str(out/(name+'.json')))
         return p.stdout
     try:
-        command([engine,'build','-t','mlsc-lab:local','-f',str(ROOT/'Dockerfile'),str(ROOT)],'build',900)
+        # A separate dependency context contains only locked public wheels, never keys.
+        wheels=ROOT/'.local/wheels'; wheels.mkdir(parents=True,exist_ok=True)
+        command([sys.executable,'-m','pip','download','--require-hashes','--only-binary=:all:','--no-deps','-r',str(ROOT/'requirements.lock'),'-d',str(wheels)],'wheel-download',300)
+        allowed={line.rsplit('sha256:',1)[1] for line in (ROOT/'requirements.lock').read_text().splitlines() if '--hash=sha256:' in line}
+        dependency_dir=out/'dependency-context'; dependency_dir.mkdir()
+        wheel_count=0
+        for wheel in sorted(wheels.glob('*.whl')):
+            if digest(wheel) in allowed:
+                shutil.copyfile(wheel,dependency_dir/wheel.name); wheel_count+=1
+        if wheel_count!=len(allowed): raise RuntimeError('Incomplete pinned wheel context')
+        command([engine,'pull',BASE],'base-pull',300)
+        command([engine,'build','--build-context','wheelhouse='+str(dependency_dir),'-t','mlsc-lab:local','-f',str(ROOT/'Dockerfile'),str(ROOT)],'build',900)
         base=json.loads(command([engine,'image','inspect',BASE],'base-inspect'))
         image=json.loads(command([engine,'image','inspect','mlsc-lab:local'],'image-inspect'))
         work=ROOT/'artifacts'/unique_id('container-work'); work.mkdir(parents=True)
@@ -43,7 +55,7 @@ def run():
         roles={'signer':[(storage,'/artifacts','rw'),(ROOT/'.local/keys/private.pem','/keys/private.pem','ro')],
                'mutation':[(storage,'/artifacts','rw')],
                'consumer':[(storage,'/artifacts','ro'),(ROOT/'trust/public.pem','/trust/public.pem','ro'),(fixtures/'policies/current.json','/policy/current.json','ro'),(staging,'/staging','rw'),(results,'/results','rw')]}
-        env={**os.environ,'LAB_UID':str(os.getuid()),'LAB_GID':str(os.getgid()),'LAB_ARTIFACTS':str(storage),'LAB_PRIVATE_KEY':str(ROOT/'.local/keys/private.pem'),'LAB_PUBLIC_KEY':str(ROOT/'trust/public.pem'),'LAB_POLICY':str(fixtures/'policies/current.json'),'LAB_STAGING':str(staging),'LAB_RESULTS':str(results)}
+        env={**os.environ,'LAB_WHEELS':str(dependency_dir),'LAB_UID':str(os.getuid()),'LAB_GID':str(os.getgid()),'LAB_ARTIFACTS':str(storage),'LAB_PRIVATE_KEY':str(ROOT/'.local/keys/private.pem'),'LAB_PUBLIC_KEY':str(ROOT/'trust/public.pem'),'LAB_POLICY':str(fixtures/'policies/current.json'),'LAB_STAGING':str(staging),'LAB_RESULTS':str(results)}
         compose=subprocess.run(['docker','compose','-f',str(ROOT/'compose.yaml'),'config','--format','json'],env=env,capture_output=True,text=True,timeout=30)
         write_json(out/'compose-config-check.json',{'returncode':compose.returncode,'stdout':compose.stdout,'stderr':compose.stderr})
         if compose.returncode: raise RuntimeError('Compose config invalid')
@@ -67,7 +79,7 @@ def run():
                 assert final['State']['ExitCode']==0
             finally:
                 command([engine,'rm',name],role+'-remove')
-        write_json(out/'status.json',{'status':'verified','engine':engine,'base_image':BASE,'base_id':base[0]['Id'],'image_id':image[0]['Id'],'scenarios':['E1','E2','E7'],'mount_restrictions_verified':True,'compose_config_validated':True,'compose_runtime_executed':False,'source_without_git':'code_commit=null; developmental; host training provenance preserved'})
+        write_json(out/'status.json',{'status':'verified','engine':engine,'base_image':BASE,'base_id':base[0]['Id'],'image_id':image[0]['Id'],'scenarios':['E1','E2','E7'],'mount_restrictions_verified':True,'compose_config_validated':True,'compose_runtime_executed':False,'dependency_context_wheels':wheel_count,'dependency_context_verified_hashes':True,'source_without_git':'code_commit=null; developmental; host training provenance preserved'})
         print(json.dumps({'status':'verified','engine':engine,'evidence':str(out)})); return 0
     except Exception as e:
         write_json(out/'status.json',{'status':'blocked','engine':engine,'reason':str(e)}); print(json.dumps({'status':'blocked','evidence':str(out),'reason':str(e)})); return 1

@@ -18,16 +18,19 @@ containers=[]
 for p in (root/'results/raw').glob('containers-*/status.json'):
  x=json.loads(p.read_text())
  if x.get('status')=='verified': containers.append((p,x))
-container_path,container=max(containers,key=lambda x:x[0].stat().st_mtime)
+container_path,container=max(containers,key=lambda x:(x[1].get('engine')=='docker',x[0].stat().st_mtime))
+compose_records=[p for p in (root/'results/raw').glob('compose-*/status.json') if json.loads(p.read_text()).get('status')=='verified']
+compose_path=latest(compose_records) if compose_records else None
+compose_verified=compose_path is not None
 docker_verified=any(x.get('engine')=='docker' for _,x in containers)
-status={'schema_version':1,'local_implementation':'implemented_verified','tests':{'exit_code':tests['exit_code'],'passed':int(count.group(1)) if count else None,'evidence':str(test_path.relative_to(root))},'latest_experiment':{**summary,'evidence':str(summary_path.relative_to(root))},'container':{**container,'evidence':str(container_path.relative_to(root))},'docker_engine_runtime':'implemented_verified' if docker_verified else 'blocked','compose_runtime':'implemented_unverified','documentation_source_state':source_state(),'out_of_scope':['real IDS efficacy','arbitrary poisoning/backdoor detection','dishonest trusted builder','root/host compromise','production key lifecycle','cloud deployment']}
+status={'schema_version':1,'local_implementation':'implemented_verified','tests':{'exit_code':tests['exit_code'],'passed':int(count.group(1)) if count else None,'evidence':str(test_path.relative_to(root))},'latest_experiment':{**summary,'evidence':str(summary_path.relative_to(root))},'container':{**container,'evidence':str(container_path.relative_to(root))},'docker_engine_runtime':'implemented_verified' if docker_verified else 'blocked','compose_runtime':'implemented_verified' if compose_verified else 'implemented_unverified','compose_evidence':str(compose_path.relative_to(root)) if compose_path else None,'documentation_source_state':source_state(),'out_of_scope':['real IDS efficacy','arbitrary poisoning/backdoor detection','dishonest trusted builder','root/host compromise','production key lifecycle','cloud deployment']}
 write_json(root/'docs/status.json',status)
 manual='''# Ручные действия\n\n'''
 if docker_verified:
  manual+='Обязательных ручных действий нет: локальные сценарии, тесты и Docker-задания выполнены.\n'
 else:
  manual+='''Локальная лаборатория и OCI-задания через rootless Podman выполнены. Следующее действие нужно **только для дополнительной проверки именно Docker Engine**; оно не блокирует локальную работу.\n\n| Поле | Значение |\n|---|---|\n| ID | MAN-D01 |\n| Наблюдаемый блокер | Системный Docker socket недоступен пользователю; Docker Desktop CLI запущен, но Engine socket пока недоступен. Rootless Podman доступен и прошёл E1/E2/E7. |\n| Машина | Этот пользовательский Linux-компьютер, графическая сессия пользователя lapis |\n| Действие | Открыть Docker Desktop и завершить требуемый приложением запуск Engine. Не менять права socket или системные группы ради лаборатории. |\n| Точная проверка | `docker --context desktop-linux info` |\n| Продолжение | `cd /home/lapis/Documents/Universität/Diploma/mlsc-lab` затем `DOCKER_CONTEXT=desktop-linux ./scripts/demo-compose` |\n| Ожидаемый результат | JSON `status=verified`, `engine=docker`; E1 ALLOWED, E2 SIGNATURE_OR_INTEGRITY_INVALID, E7 POLICY_DATASET; mount_restrictions_verified=true |\n| Затронутые результаты | Только проверка выполнения в Docker; локальные logs/tests и успешный Podman run уже сохранены |\n| Как возобновить | После доступности Engine повторить указанную команду; затем `./scripts/document-evidence`. Новые evidence directories сохранят старые. |\n\n'''
-manual+='''`compose.yaml` проверен командой `docker compose config`; именно `compose up/run` отдельно не выполнялся. Последовательный runner использует create/start/inspect и ждёт окончания каждого задания. Это ограничение проверки, а не требование делегировать пользователю рутинную работу.\n'''
+manual+=('`compose.yaml` проверен и исполнен через последовательные `compose run`, `docker wait` и `inspect`. `scripts/check-compose` воспроизводит эту проверку после успешного Docker-прогона.\n' if compose_verified else '`compose.yaml` проверен через config; исполнение именно через Compose отдельно не подтверждено.\n')
 (root/'docs/MANUAL_ACTIONS_RU.md').write_text(manual)
 text=f'''# Что реально построено
 
@@ -47,7 +50,7 @@ text=f'''# Что реально построено
 | Контейнеры E1/E2/E7 через {container['engine']} | implemented+verified | [status]({rel(container_path)}), [mounts signer]({rel(container_path.parent/'signer-inspect.json')}), [mutation]({rel(container_path.parent/'mutation-inspect.json')}), [consumer]({rel(container_path.parent/'consumer-inspect.json')}) |
 | Docker Engine | {'implemented+verified' if docker_verified else 'blocked; безопасная альтернатива Podman проверена'} | [диагностика]({rel(container_path.parent/'engine-diagnostics.json')}), [ручное действие](MANUAL_ACTIONS_RU.md) |
 | Compose configuration | implemented+verified | [docker compose config]({rel(container_path.parent/'compose-config-check.json')}) |
-| Исполнение через compose up/run | implemented+unverified | Не запускалось; jobs выполнены последовательным OCI runner |
+| Последовательное исполнение Compose | {'implemented+verified' if compose_verified else 'implemented+unverified'} | {'[фактический статус]('+rel(compose_path)+')' if compose_verified else 'Не подтверждено'} |
 | Реальные intrusion detection / произвольное poisoning / backdoors / dishonest builder / host-root compromise | out-of-scope | [контракт и модель угроз](project-contract.md) |
 
 ## От данных до допуска
@@ -154,7 +157,11 @@ no-new-privileges, network none. Только signer получает private ke
 mutation получает лишь disposable storage writable; consumer получает storage,
 public key и policy readonly, отдельные staging/results writable. Нет socket,
 privileged mode или full-repository mount. Inspect проверяет фактические mounts.
-Каждый job завершается до следующего. В образе без Git consumer source commit=null,
+Каждый job завершается до следующего. Wheels передаются отдельным build context,
+содержат только пакеты с хешами из lock; установка внутри образа выполняется offline
+с --require-hashes. Ни .local/keys, ни весь .local в context не передаются.
+[scripts/check-compose](../scripts/check-compose) отдельно проверяет те же задания через
+Compose с ожиданием завершения и проверкой mounts. В образе без Git consumer source commit=null,
 developmental=true; исходная host training provenance не переименовывается.
 
 ## Входные команды и границы
