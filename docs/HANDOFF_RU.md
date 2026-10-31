@@ -5,8 +5,8 @@
 Измеряемый код:
 `d8e3c37a45dfd62618ce41dfddeb505665a5e2b0`, tree SHA-256
 `8b39e40b215733fd493bb11199a54529de6bf8c0e5a780f75282986496132027`.
-Локально на Fedora выполнен fresh final suite: 161 тест; один реальный Podman cleanup test
-целенаправленно исключён. Formal E1–E11 дал 78/78, 0 infrastructure failures.
+Локально на Fedora выполнен fresh final suite: 167 тестов, включая доступный Podman cleanup test.
+Formal E1–E11 дал 78/78, 0 infrastructure failures.
 Исправленный MEASURE дал 540/540 строк, позиционный баланс 10/10/10 и 0/30 false
 rejections с per-model denominators 15/10/5. Docker/Compose для этой точной ревизии
 не запускались; старые container evidence относятся к другой source identity.
@@ -53,7 +53,7 @@ E1/E2/E7 и measurement releases, public trust, policy, CHECKPOINT и SHA-256 ma
 Private key, `.venv`, `.local`, wheelhouse, `.env`, caches и unrelated files исключены.
 
 Финальный путь:
-`/home/lapis/Documents/Universität/Diploma/mlsc-lab-handoff-d8e3c37-closure-final.tar.gz`;
+`/home/lapis/Documents/Universität/Diploma/mlsc-lab-handoff-d8e3c37-closure-final-v2.tar.gz`;
 SHA-256 хранится в соседнем `.sha256`. Сборка проверяет 209 manifest entries,
 распаковку, каждый хеш, отсутствие лишних файлов, unsafe tar members, запрещённых
 путей и PEM private-key markers. Это negative scan заданных признаков, не универсальный
@@ -63,5 +63,6 @@ Same-host проверка не равна второй машине. Новая
 Docker/Compose, cross-machine reproduction и полный SCA 59 зависимостей остаются
 отдельными ручными действиями в [MANUAL_ACTIONS_RU.md](MANUAL_ACTIONS_RU.md).
 Старые `mlsc-lab-handoff-50304cd-final.tar.gz` и
-`mlsc-lab-handoff-d8e3c37-reviewed.tar.gz` сохранены без перезаписи. Второй содержит
-подтверждённые измерения, но предшествует двум финальным validation/reporting fixes.
+`mlsc-lab-handoff-d8e3c37-reviewed.tar.gz`, а также первый `closure-final` сохранены
+без перезаписи. Они содержат подтверждённые измерения, но предшествуют последней
+регрессии missing formal status и полному suite из 167 тестов.
