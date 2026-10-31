@@ -188,6 +188,30 @@ def test_documentation_does_not_hide_new_failed_runs(tmp_path,prior_success,fail
     assert status['local_implementation']!='implemented_verified'
     assert status['latest_container_attempt']['status']=='infrastructure_failure'
     assert status['docker_engine_runtime']!='implemented_verified'
+    manual=(root/'docs/MANUAL_ACTIONS_RU.md').read_text()
+    assert 'завершены без блокеров' not in manual
+
+
+@pytest.mark.parametrize('measurement_present',[False,True])
+def test_manual_actions_requires_verified_tests_experiment_and_measurement(tmp_path,measurement_present):
+    import shutil
+    root=tmp_path/'project'; (root/'scripts').mkdir(parents=True); (root/'docs').mkdir()
+    (root/'.venv').symlink_to(ROOT/'.venv',target_is_directory=True)
+    shutil.copyfile(ROOT/'scripts/document-evidence',root/'scripts/document-evidence')
+    from mlsc_lab.common import write_json
+    write_json(root/'results/raw/containers-new/status.json',{'status':'verified','engine':'docker','base_image':'fixture-image','base_id':'fixture-base','image_id':'fixture-id'})
+    write_json(root/'results/raw/tests-new/status.json',{'exit_code':0})
+    (root/'results/raw/tests-new/pytest.txt').write_text('3 passed')
+    write_json(root/'results/raw/experiment-new/status.json',{'status':'verified','formal_requested':True})
+    write_json(root/'results/reports/experiment/summary.json',{'report_type':'experiment','matched':1,'trials':1,'infrastructure_failures':0,'complete_matrix':True,'developmental':False,'source_commits':['a'*40],'log':str(root/'results/raw/experiment/trials.jsonl')})
+    if measurement_present:
+        write_json(root/'results/reports/measure/summary.json',{'report_type':'measurement','schema_version':1,'status':'verified','run_id':'measure-ok','source':{'code_commit':'a'*40},'statistics':{},'false_rejection':{'false_rejections':0,'infrastructure_failures':0,'denominator':1}})
+    p=subprocess.run([sys.executable,str(root/'scripts/document-evidence')],capture_output=True,text=True,timeout=30)
+    assert p.returncode==0,p.stderr
+    manual=(root/'docs/MANUAL_ACTIONS_RU.md').read_text()
+    assert ('завершены без блокеров' in manual) is measurement_present
+    status=read_json(root/'docs/status.json')
+    assert (status['local_implementation']=='implemented_verified') is measurement_present
 
 
 @pytest.mark.parametrize('protocol',[True,-1,999])
@@ -263,13 +287,16 @@ def test_formal_attachment_requires_complete_verified_matching_source():
     source={'code_commit':'a'*40,'dirty':False,'tree_sha256':'b'*64,'developmental':False,'git_status':''}
     status={'status':'verified','formal_requested':True,'source':source}
     manifest={'formal_requested':True,'source':source}
-    rows=[example_row()]
+    rows=[example_row()]; rows[0]['result']['source']=source
     accepted=validate_scenario_attachment(rows,1,status,manifest,source)
     assert accepted['matched']==1 and accepted['infrastructure_failures']==0
     with pytest.raises(Infrastructure,match='FORMAL_SCENARIO_EVIDENCE_INVALID'):
         validate_scenario_attachment(rows,2,status,manifest,source)
     with pytest.raises(Infrastructure,match='FORMAL_SCENARIO_SOURCE_MISMATCH'):
         validate_scenario_attachment(rows,1,status,{**manifest,'source':{**source,'code_commit':'c'*40}},source)
+    mismatched=copy.deepcopy(rows); mismatched[0]['result']['source']={**source,'code_commit':'d'*40}
+    with pytest.raises(Infrastructure,match='FORMAL_SCENARIO_SOURCE_MISMATCH'):
+        validate_scenario_attachment(mismatched,1,status,manifest,source)
 
 
 def test_provenance_v2_has_separate_data_and_authoritative_estimator_config(lab):

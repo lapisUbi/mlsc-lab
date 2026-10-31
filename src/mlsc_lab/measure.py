@@ -146,6 +146,8 @@ def validate_scenario_attachment(rows,planned,status,manifest,expected_source):
         raise Infrastructure('FORMAL_SCENARIO_EVIDENCE_INVALID')
     if status.get('source')!=expected_source or manifest.get('source')!=expected_source:
         raise Infrastructure('FORMAL_SCENARIO_SOURCE_MISMATCH')
+    if any(row['result']['source']!=expected_source for row in rows):
+        raise Infrastructure('FORMAL_SCENARIO_SOURCE_MISMATCH')
     if summary['trials']!=planned or summary['matched']!=planned or summary['infrastructure_failures'] or summary['denied_loader_calls']:
         raise Infrastructure('FORMAL_SCENARIO_EVIDENCE_INVALID')
     return summary

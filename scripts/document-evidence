@@ -31,7 +31,8 @@ compose_path=latest(compose_records) if compose_records else None
 compose_verified=compose_path is not None and json.loads(compose_path.read_text()).get('status')=='verified'
 docker_attempts=[p for p in container_attempt_paths if json.loads(p.read_text()).get('engine')=='docker']
 docker_verified=bool(docker_attempts) and json.loads(latest(docker_attempts).read_text()).get('status')=='verified'
-local_verified=tests['exit_code']==0 and summary['matched']==summary['trials'] and summary['infrastructure_failures']==0 and summary.get('complete_matrix',True)
+measurement_verified=measurement is not None and measurement.get('status')=='verified'
+local_verified=tests['exit_code']==0 and summary['matched']==summary['trials'] and summary['infrastructure_failures']==0 and summary.get('complete_matrix',True) and measurement_verified
 experiment_attempts=list((root/'results/raw').glob('experiment-*/status.json'))
 latest_experiment_attempt_path=latest(experiment_attempts) if experiment_attempts else None
 latest_experiment_attempt=json.loads(latest_experiment_attempt_path.read_text()) if latest_experiment_attempt_path else None
@@ -42,10 +43,20 @@ review=json.loads(review_path.read_text()) if review_path.exists() else None
 status={'schema_version':1,'local_implementation':'implemented_verified' if local_verified else 'verification_failed','tests':{'exit_code':tests['exit_code'],'passed':int(count.group(1)) if count else None,'evidence':str(test_path.relative_to(root))},'latest_experiment_attempt':({**latest_experiment_attempt,'evidence':str(latest_experiment_attempt_path.relative_to(root))} if latest_experiment_attempt else None),'latest_experiment':{**summary,'evidence':str(summary_path.relative_to(root))},'latest_measurement':({**measurement,'evidence':str(measurement_path.relative_to(root))} if measurement else None),'security_review':review,'latest_container_attempt':{**latest_container_attempt,'evidence':str(latest_container_path.relative_to(root))},'container':{**container,'evidence':str(container_path.relative_to(root))},'docker_engine_runtime':'implemented_verified' if docker_verified else 'unverified_or_failed','compose_runtime':'implemented_verified' if compose_verified else 'implemented_unverified','compose_evidence':str(compose_path.relative_to(root)) if compose_path else None,'documentation_source_state':source_state(),'out_of_scope':['real IDS efficacy','arbitrary poisoning/backdoor detection','dishonest trusted builder','root/host compromise','production key lifecycle','cloud deployment']}
 write_json(root/'docs/status.json',status)
 measured_commit=(measurement or {}).get('source',{}).get('code_commit','unavailable')
+if local_verified:
+ verification_text=f'Локальные test/formal/MEASURE для `{measured_commit}` завершены без блокеров.\nОстались только проверки, исключённые из текущего разрешения или требующие другой машины.'
+else:
+ failures=[]
+ if tests.get('exit_code')!=0: failures.append(f'tests exit={tests.get("exit_code")}')
+ if summary.get('matched')!=summary.get('trials') or summary.get('infrastructure_failures')!=0 or not summary.get('complete_matrix',True): failures.append('formal report не подтверждён')
+ if latest_experiment_attempt is None: failures.append('formal status отсутствует')
+ elif latest_experiment_attempt.get('status')!='verified': failures.append(f'formal status={latest_experiment_attempt.get("status")}')
+ if measurement is None: failures.append('MEASURE отсутствует')
+ elif not measurement_verified: failures.append(f'MEASURE status={measurement.get("status","missing")}')
+ verification_text='Локальные проверки не подтверждены: '+', '.join(failures)+'. Старый успешный evidence не исправляет новый отказ.'
 manual=f'''# Ручные действия
 
-Локальные test/formal/MEASURE для `{measured_commit}` завершены без блокеров.
-Остались только проверки, исключённые из текущего разрешения или требующие другой машины.
+{verification_text}
 
 ## H-01 — Docker/Compose exact revision
 
