@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "dataset_rows": 1000,
+  "data_seed": 41,
+  "split_seed": 42,
+  "model_seed": 43,
+  "test_size": 0.25,
+  "mlp_max_iter": 20,
+  "warmups": 1,
+  "repetitions": 30,
+  "legitimate_update_repetitions": 5,
+  "variants": [
+    {"id": "small-logistic", "family": "logistic_regression"},
+    {"id": "medium-mlp", "family": "mlp_classifier", "hidden_layer_sizes": [128, 128]},
+    {"id": "large-mlp", "family": "mlp_classifier", "hidden_layer_sizes": [256, 256]}
+  ]
+}

@@ -1,0 +1,18 @@
+#!/usr/bin/env python3
+from pathlib import Path
+import argparse
+import json
+import os
+import sys
+root=Path(__file__).resolve().parents[1]; os.chdir(root)
+if Path(sys.executable).resolve()!=Path(root/'.venv/bin/python').resolve():
+    os.execv(str(root/'.venv/bin/python'),[str(root/'.venv/bin/python'),__file__,*sys.argv[1:]])
+from mlsc_lab.measure import measure
+parser=argparse.ArgumentParser(description='Measure allowed-release admission overhead separately from attack scenarios')
+parser.add_argument('--config',type=Path,default=root/'configs/measurement.json')
+parser.add_argument('--repetitions',type=int)
+parser.add_argument('--warmups',type=int)
+parser.add_argument('--smoke',action='store_true')
+parser.add_argument('--scenario-log',type=Path)
+args=parser.parse_args()
+print(json.dumps(measure(args.config,args.repetitions,args.warmups,args.smoke,args.scenario_log),allow_nan=False))

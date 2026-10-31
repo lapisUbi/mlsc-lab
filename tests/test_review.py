@@ -208,3 +208,21 @@ def test_failed_preparation_leaves_experiment_status(tmp_path,monkeypatch):
         ex.experiment(output=tmp_path/'experiment')
     status=read_json(tmp_path/'experiment/status.json')
     assert status['status']=='infrastructure_failure' and status['reason']=='BENIGN_PREPARATION_FAILURE'
+
+
+def test_measurement_config_and_nearest_rank_percentile():
+    from mlsc_lab.measure import percentile95
+    config=read_json(ROOT/'configs/measurement.json','measurement_config')
+    assert len(config['variants'])==3 and config['repetitions']==30
+    assert percentile95(range(1,21))==19
+    assert percentile95([3])==3 and percentile95([]) is None
+
+
+def test_measurement_aggregate_known_dataset():
+    from mlsc_lab.measure import aggregate
+    rows=[]
+    for repetition,value in enumerate([1,2,3,4]):
+        result=new_result('C0'); result['timings']['total']=value
+        rows.append({'variant':'known','execution':'warmed_in_process','mode':'C0','repetition':repetition,'process_seconds':None,'startup_wrapper_seconds':None,'result':result})
+    cell=aggregate(rows,[{'id':'known'}])['known']['warmed_in_process']['C0']['total']
+    assert cell=={'samples':4,'median_seconds':2.5,'p95_seconds':4.0,'min_seconds':1.0,'max_seconds':4.0,'spread_seconds':3.0}

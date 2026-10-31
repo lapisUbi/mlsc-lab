@@ -136,6 +136,22 @@
         "C"
       ]
     },
+    "model_spec": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "family": {"enum": ["logistic_regression", "mlp_classifier"]},
+        "hidden_layer_sizes": {
+          "type": "array",
+          "maxItems": 3,
+          "items": {"type": "integer", "minimum": 1, "maximum": 512}
+        },
+        "solver": {"type": "string", "minLength": 1, "maxLength": 64},
+        "max_iter": {"type": "integer", "minimum": 1, "maximum": 10000},
+        "C": {"type": ["number", "null"], "exclusiveMinimum": 0}
+      },
+      "required": ["family", "hidden_layer_sizes", "solver", "max_iter", "C"]
+    },
     "builder_id": {
       "type": "string",
       "minLength": 1,

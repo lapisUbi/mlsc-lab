@@ -9,6 +9,7 @@ cd /home/lapis/Documents/Universität/Diploma/mlsc-lab
 ./scripts/demo
 ./scripts/test
 ./scripts/pilot
+./scripts/measure --smoke
 ./scripts/demo-compose
 ```
 
@@ -52,6 +53,16 @@ Linux x86_64 с glibc ≥ 2.34. Локально проверен Python 3.12.14
 существующий фактический журнал. `--formal` допускается лишь при чистой Git-ревизии.
 Первые прогоны с `code_commit=null` сохраняются как developmental. Новые коммиты
 не переписывают происхождение ранее обученных моделей.
+
+После formal pilot отдельный MEASURE сравнивает одни и те же допустимые релизы
+в C0/C1/C2 на трёх реальных размерах модели. Он отдельно записывает warmed
+in-process и fresh-process время, median/p95/spread и legitimate policy updates:
+
+```sh
+./scripts/measure --scenario-log results/raw/FORMAL_RUN/trials.jsonl
+```
+
+Методика и честные границы измерений: [docs/MEASUREMENT_RU.md](docs/MEASUREMENT_RU.md).
 
 Результаты `run`: exit 0 — inference, 2 — admission rejection, 1 — infrastructure
 failure. Проверять нужно и exit code, и JSON по `schemas/result.json`. C2 является
