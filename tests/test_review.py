@@ -1,5 +1,6 @@
 """Audit regressions: benign fixtures, real signatures and saved result records."""
 import copy
+from collections import Counter
 import json
 import os
 from pathlib import Path
@@ -180,6 +181,7 @@ def test_documentation_does_not_hide_new_failed_runs(tmp_path,prior_success,fail
         summary.update(matched=1,infrastructure_failures=0)
         write_json(root/'results/raw/experiment-new/status.json',{'status':'infrastructure_failure','reason':'PREPARATION_FAILED'})
     write_json(root/'results/reports/latest/summary.json',summary)
+    write_json(root/'results/reports/measurement-latest/summary.json',{'schema_version':1,'status':'verified','run_id':'measure-newer','statistics':{},'false_rejection':{'false_rejections':0,'denominator':1}})
     p=subprocess.run([sys.executable,str(root/'scripts/document-evidence')],env={**os.environ,'MLSC_ROOT':str(root)},capture_output=True,text=True,timeout=30)
     assert p.returncode==0,p.stderr
     status=read_json(root/'docs/status.json')
@@ -226,3 +228,63 @@ def test_measurement_aggregate_known_dataset():
         rows.append({'variant':'known','execution':'warmed_in_process','mode':'C0','repetition':repetition,'process_seconds':None,'startup_wrapper_seconds':None,'result':result})
     cell=aggregate(rows,[{'id':'known'}])['known']['warmed_in_process']['C0']['total']
     assert cell=={'samples':4,'median_seconds':2.5,'p95_seconds':4.0,'min_seconds':1.0,'max_seconds':4.0,'spread_seconds':3.0}
+
+
+def test_measurement_schedule_balances_each_mode_position_for_each_model():
+    from mlsc_lab.measure import _schedule
+    variants=[{'id':'small'},{'id':'medium'},{'id':'large'}]
+    positions=Counter()
+    for repetition,order_index,variant,mode in _schedule(variants,30):
+        positions[(variant['id'],mode,order_index % 3)]+=1
+    assert set(positions.values())=={10}
+    assert len(positions)==27
+
+
+def test_legitimate_rejection_and_infrastructure_are_recorded_separately():
+    from mlsc_lab.measure import legitimate_observation, false_rejection_summary
+    rejected=new_result('C2'); rejected.update(outcome='admission_rejection',reason='POLICY_RELEASE',exit_code=2)
+    failed=new_result('C2'); failed.update(outcome='infrastructure_failure',reason='BACKEND_FAILED',exit_code=1)
+    allowed=new_result('C2'); allowed.update(outcome='success',reason='ALLOWED',exit_code=0,loader_called=True)
+    rows=[
+        legitimate_observation('run',0,'update-1','small',rejected),
+        legitimate_observation('run',0,'update-2','medium',failed),
+        legitimate_observation('run',0,'update-3','large',allowed),
+    ]
+    summary=false_rejection_summary(rows,['small','medium','large'])
+    assert summary['false_rejections']==1 and summary['infrastructure_failures']==1
+    assert summary['denominator']==3
+    assert summary['by_variant']['small']['false_rejections']==1
+    assert summary['by_variant']['medium']['infrastructure_failures']==1
+    assert summary['by_variant']['large']['denominator']==1
+
+
+def test_formal_attachment_requires_complete_verified_matching_source():
+    from mlsc_lab.measure import validate_scenario_attachment
+    source={'code_commit':'a'*40,'dirty':False,'tree_sha256':'b'*64,'developmental':False,'git_status':''}
+    status={'status':'verified','formal_requested':True,'source':source}
+    manifest={'formal_requested':True,'source':source}
+    rows=[example_row()]
+    accepted=validate_scenario_attachment(rows,1,status,manifest,source)
+    assert accepted['matched']==1 and accepted['infrastructure_failures']==0
+    with pytest.raises(Infrastructure,match='FORMAL_SCENARIO_EVIDENCE_INVALID'):
+        validate_scenario_attachment(rows,2,status,manifest,source)
+    with pytest.raises(Infrastructure,match='FORMAL_SCENARIO_SOURCE_MISMATCH'):
+        validate_scenario_attachment(rows,1,status,{**manifest,'source':{**source,'code_commit':'c'*40}},source)
+
+
+def test_provenance_v2_has_separate_data_and_authoritative_estimator_config(lab):
+    provenance=read_json(lab/'fixtures/templates/base/payload/provenance.json')
+    from mlsc_lab.common import validate
+    validated=validate(provenance,'provenance')
+    assert validated['schema_version']==2 and 'training_config' not in validated
+    assert validated['data_config']['rows']==2000
+    assert validated['model_spec']['family']=='logistic_regression' and validated['model_spec']['C']==1.0
+
+
+def test_legacy_provenance_v1_remains_readable(lab):
+    from mlsc_lab.common import validate
+    provenance=read_json(lab/'fixtures/templates/base/payload/provenance.json')
+    provenance['schema_version']=1
+    provenance['training_config']=read_json(ROOT/'configs/training.json','training')
+    provenance.pop('data_config')
+    assert validate(provenance,'provenance')['schema_version']==1

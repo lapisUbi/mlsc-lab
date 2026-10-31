@@ -11,8 +11,12 @@ from mlsc_lab.common import source_state,write_json
 
 def latest(paths): return max(paths,key=lambda p:p.stat().st_mtime)
 def rel(p): return '../'+str(p.relative_to(root))
-reports=[p for p in (root/'results/reports').glob('*/summary.json')]
-summary_path=latest(reports); summary=json.loads(summary_path.read_text())
+reports=[(p,json.loads(p.read_text())) for p in (root/'results/reports').glob('*/summary.json')]
+experiment_reports=[(p,s) for p,s in reports if s.get('report_type')=='experiment' or {'matched','trials','infrastructure_failures','log'}<=s.keys()]
+measurement_reports=[(p,s) for p,s in reports if s.get('report_type')=='measurement' or {'statistics','false_rejection','run_id'}<=s.keys()]
+if not experiment_reports: raise RuntimeError('NO_EXPERIMENT_SUMMARY')
+summary_path,summary=max(experiment_reports,key=lambda item:item[0].stat().st_mtime)
+measurement_path,measurement=max(measurement_reports,key=lambda item:item[0].stat().st_mtime) if measurement_reports else (None,None)
 test_path=latest(list((root/'results/raw').glob('tests-*/status.json'))); tests=json.loads(test_path.read_text()); test_text=(test_path.parent/'pytest.txt').read_text(); count=re.search(r'(\d+) passed',test_text)
 container_attempt_paths=list((root/'results/raw').glob('containers-*/status.json'))
 latest_container_path=latest(container_attempt_paths)
@@ -35,7 +39,7 @@ if latest_experiment_attempt is not None:
  local_verified=local_verified and latest_experiment_attempt['status']=='verified'
 review_path=root/'docs/security-review-evidence.json'
 review=json.loads(review_path.read_text()) if review_path.exists() else None
-status={'schema_version':1,'local_implementation':'implemented_verified' if local_verified else 'verification_failed','tests':{'exit_code':tests['exit_code'],'passed':int(count.group(1)) if count else None,'evidence':str(test_path.relative_to(root))},'latest_experiment_attempt':({**latest_experiment_attempt,'evidence':str(latest_experiment_attempt_path.relative_to(root))} if latest_experiment_attempt else None),'latest_experiment':{**summary,'evidence':str(summary_path.relative_to(root))},'security_review':review,'latest_container_attempt':{**latest_container_attempt,'evidence':str(latest_container_path.relative_to(root))},'container':{**container,'evidence':str(container_path.relative_to(root))},'docker_engine_runtime':'implemented_verified' if docker_verified else 'unverified_or_failed','compose_runtime':'implemented_verified' if compose_verified else 'implemented_unverified','compose_evidence':str(compose_path.relative_to(root)) if compose_path else None,'documentation_source_state':source_state(),'out_of_scope':['real IDS efficacy','arbitrary poisoning/backdoor detection','dishonest trusted builder','root/host compromise','production key lifecycle','cloud deployment']}
+status={'schema_version':1,'local_implementation':'implemented_verified' if local_verified else 'verification_failed','tests':{'exit_code':tests['exit_code'],'passed':int(count.group(1)) if count else None,'evidence':str(test_path.relative_to(root))},'latest_experiment_attempt':({**latest_experiment_attempt,'evidence':str(latest_experiment_attempt_path.relative_to(root))} if latest_experiment_attempt else None),'latest_experiment':{**summary,'evidence':str(summary_path.relative_to(root))},'latest_measurement':({**measurement,'evidence':str(measurement_path.relative_to(root))} if measurement else None),'security_review':review,'latest_container_attempt':{**latest_container_attempt,'evidence':str(latest_container_path.relative_to(root))},'container':{**container,'evidence':str(container_path.relative_to(root))},'docker_engine_runtime':'implemented_verified' if docker_verified else 'unverified_or_failed','compose_runtime':'implemented_verified' if compose_verified else 'implemented_unverified','compose_evidence':str(compose_path.relative_to(root)) if compose_path else None,'documentation_source_state':source_state(),'out_of_scope':['real IDS efficacy','arbitrary poisoning/backdoor detection','dishonest trusted builder','root/host compromise','production key lifecycle','cloud deployment']}
 write_json(root/'docs/status.json',status)
 manual='''# Ручные действия\n\n'''
 if docker_verified and local_verified and latest_container_attempt.get('status')=='verified':

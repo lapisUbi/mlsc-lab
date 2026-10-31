@@ -43,7 +43,8 @@ def train(snapshot,config,output,model_id='synthetic-binary',release_id=None):
     if before!=after: raise Infrastructure('SOURCE_CHANGED_DURING_TRAINING')
     outputs={name:digest(output/name) for name in ['model.skops','input_schema.json','requirements.lock']}
     model_spec={'family':'logistic_regression','hidden_layer_sizes':[],'solver':'lbfgs','max_iter':config['max_iter'],'C':config['C']}
-    provenance={'schema_version':1,'model_id':model_id,'release_id':release_id or unique_id('release'),'code_commit':before['code_commit'],'source':before,'dataset_sha256':sha(raw),'lock_sha256':outputs['requirements.lock'],'training_config':config,'model_spec':model_spec,'builder_id':'local-trusted-builder-v1','run_id':unique_id('training'),'outputs':outputs}
+    data_config={k:config[k] for k in ('schema_version','rows','features','data_seed','split_seed','model_seed','test_size')}
+    provenance={'schema_version':2,'model_id':model_id,'release_id':release_id or unique_id('release'),'code_commit':before['code_commit'],'source':before,'dataset_sha256':sha(raw),'lock_sha256':outputs['requirements.lock'],'data_config':data_config,'model_spec':model_spec,'builder_id':'local-trusted-builder-v1','run_id':unique_id('training'),'outputs':outputs}
     write_json(output/'provenance.json',validate(provenance,'provenance'))
     write_json(output/'training-record.json',{'provenance':provenance,'provenance_sha256':digest(output/'provenance.json'),'accuracy_synthetic_holdout':float(model.score(Xtest,ytest)),'request_predictions':model.predict(request).tolist(),'request_probabilities':model.predict_proba(request).tolist(),'unknown_types':unknown,'train_rows':len(ytrain),'test_rows':len(ytest),'dataset_path':str(Path(snapshot).absolute())})
     return output

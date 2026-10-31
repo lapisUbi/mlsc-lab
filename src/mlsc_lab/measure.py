@@ -88,7 +88,8 @@ def _prepare_variant(work,dataset,table,training_config,variant,initial):
     np.testing.assert_allclose(model.predict_proba(request),restored.predict_proba(request),rtol=0,atol=0)
     if source_state()!=initial: raise Infrastructure('SOURCE_CHANGED_DURING_MEASUREMENT_PREPARATION')
     outputs={name:digest(training/name) for name in ('model.skops','input_schema.json','requirements.lock')}
-    provenance={'schema_version':1,'model_id':'measurement-binary','release_id':unique_id('measurement-release'),'code_commit':initial['code_commit'],'source':initial,'dataset_sha256':digest(dataset),'lock_sha256':outputs['requirements.lock'],'training_config':{k:training_config[k] for k in ('schema_version','rows','features','data_seed','split_seed','model_seed','test_size','max_iter','C')},'model_spec':spec,'builder_id':'local-measurement-builder-v1','run_id':unique_id('measurement-training'),'outputs':outputs}
+    data_config={k:training_config[k] for k in ('schema_version','rows','features','data_seed','split_seed','model_seed','test_size')}
+    provenance={'schema_version':2,'model_id':'measurement-binary','release_id':unique_id('measurement-release'),'code_commit':initial['code_commit'],'source':initial,'dataset_sha256':digest(dataset),'lock_sha256':outputs['requirements.lock'],'data_config':data_config,'model_spec':spec,'builder_id':'local-measurement-builder-v1','run_id':unique_id('measurement-training'),'outputs':outputs}
     write_json(training/'provenance.json',validate(provenance,'provenance'))
     write_json(training/'training-record.json',{'provenance':provenance,'provenance_sha256':digest(training/'provenance.json'),'accuracy_synthetic_holdout':float(model.score(Xtest,ytest)),'request_predictions':model.predict(request).astype(int).tolist(),'request_probabilities':model.predict_proba(request).tolist(),'unknown_types':unknown,'convergence_warnings':sum(issubclass(x.category,ConvergenceWarning) for x in caught),'dataset_path':_relative(dataset)})
     release=pack(training,work/'releases'/variant_id)
@@ -112,9 +113,9 @@ def _allowed(result,mode,process_exit=0):
     if result['mode']!=mode or result['operation']!='run' or result['outcome']!='success' or result['reason']!='ALLOWED' or not result['loader_called'] or result['exit_code']!=0 or process_exit!=0:
         raise Infrastructure('MEASUREMENT_RELEASE_NOT_ALLOWED')
 
-def _in_process(variant,policy,mode,staging):
+def _in_process(variant,policy,mode,staging,require_allowed=True):
     result=consume(variant['release'],ROOT/'trust/public.pem',policy,ROOT/'configs/request.json',staging,mode=mode,research=mode!='C2')
-    _allowed(result,mode)
+    if require_allowed: _allowed(result,mode)
     return _normalize_result(result),None,None
 
 def _fresh_process(variant,policy,mode,staging):
@@ -128,19 +129,47 @@ def _fresh_process(variant,policy,mode,staging):
     return _normalize_result(result),elapsed,wrapper
 
 def _schedule(variants,repetitions):
+    stable_position={variant['id']:index for index,variant in enumerate(variants)}
     for repetition in range(repetitions):
         ordered=variants[repetition%len(variants):]+variants[:repetition%len(variants)]
         order_index=0
-        for vi,variant in enumerate(ordered):
-            modes=MODES[(repetition+vi)%len(MODES):]+MODES[:(repetition+vi)%len(MODES)]
+        for variant in ordered:
+            shift=(repetition+stable_position[variant['id']])%len(MODES)
+            modes=MODES[shift:]+MODES[:shift]
             for mode in modes:
                 yield repetition,order_index,variant,mode
                 order_index+=1
 
-def _scenario_summary(log):
+def validate_scenario_attachment(rows,planned,status,manifest,expected_source):
+    summary={'trials':len(rows),'planned':planned,'matched':sum(r['matched'] for r in rows),'infrastructure_failures':sum(r['result']['outcome']=='infrastructure_failure' for r in rows),'denials':sum(r['result']['outcome']=='admission_rejection' for r in rows),'denied_loader_calls':sum(r['result']['outcome']=='admission_rejection' and r['result']['loader_called'] for r in rows)}
+    if status.get('status')!='verified' or status.get('formal_requested') is not True or manifest.get('formal_requested') is not True:
+        raise Infrastructure('FORMAL_SCENARIO_EVIDENCE_INVALID')
+    if status.get('source')!=expected_source or manifest.get('source')!=expected_source:
+        raise Infrastructure('FORMAL_SCENARIO_SOURCE_MISMATCH')
+    if summary['trials']!=planned or summary['matched']!=planned or summary['infrastructure_failures'] or summary['denied_loader_calls']:
+        raise Infrastructure('FORMAL_SCENARIO_EVIDENCE_INVALID')
+    return summary
+
+def _scenario_summary(log,expected_source):
     log=Path(log); rows=[validate(parse_json(line),'trial') for line in log.read_bytes().splitlines() if line]
     planned=audit_rows(rows,log)
-    return {'log':_relative(log),'log_sha256':digest(log),'trials':len(rows),'planned':planned,'matched':sum(r['matched'] for r in rows),'infrastructure_failures':sum(r['result']['outcome']=='infrastructure_failure' for r in rows),'denials':sum(r['result']['outcome']=='admission_rejection' for r in rows),'denied_loader_calls':sum(r['result']['outcome']=='admission_rejection' and r['result']['loader_called'] for r in rows),'E10_common_staging_control':True,'E11_trusted_builder_limit':True}
+    status=read_json(log.parent/'status.json'); manifest=read_json(log.parent/'experiment.json')
+    summary=validate_scenario_attachment(rows,planned,status,manifest,expected_source)
+    return {'log':_relative(log),'log_sha256':digest(log),**summary,'formal_requested':True,'source':expected_source,'E10_common_staging_control':True,'E11_trusted_builder_limit':True}
+
+def legitimate_observation(run_id,repetition,policy_id,variant_id,result):
+    matched=result['outcome']=='success' and result['reason']=='ALLOWED' and result['loader_called'] and result['exit_code']==0
+    return {'schema_version':1,'run_id':run_id,'repetition':repetition,'policy_id':policy_id,'variant':variant_id,'expected':'success','actual':result['outcome'],'reason':result['reason'],'loader_called':result['loader_called'],'matched':matched}
+
+def false_rejection_summary(rows,variant_ids):
+    def counts(selected):
+        denominator=len(selected)
+        rejected=sum(row['actual']=='admission_rejection' for row in selected)
+        failed=sum(row['actual']=='infrastructure_failure' for row in selected)
+        return {'false_rejections':rejected,'infrastructure_failures':failed,'denominator':denominator,'rate':rejected/denominator if denominator else None}
+    result=counts(rows)
+    result['by_variant']={variant_id:counts([row for row in rows if row['variant']==variant_id]) for variant_id in variant_ids}
+    return result
 
 def aggregate(rows,variants):
     result={}
@@ -193,8 +222,9 @@ def _write_report(report,summary):
         vid=variant['id']; s=summary['statistics'][vid]; o=summary['paired_overhead'][vid]['warmed_in_process']['C2_minus_C0_consume_total']['median_seconds']
         warmed='/'.join(fmt(s['warmed_in_process'][m]['total']['median_seconds']) for m in MODES)
         fresh='/'.join(fmt(s['fresh_process'][m]['process_seconds']['median_seconds']) for m in MODES)
-        lines.append(f'| {vid} | {variant["model_bytes"]} | {warmed} | {fresh} | {fmt(o)} | {summary["false_rejection"]["false_rejections"]}/{summary["false_rejection"]["denominator"]} |')
-    lines += ['', 'p95 uses nearest-rank; every statistics cell also records min, max and spread. Fresh-process time includes interpreter startup, imports, consume and JSON output; it is not described as a cold filesystem-cache result. Warmed in-process time calls consume repeatedly after imports. The same signed allowed release and final trusted policy are used across C0/C1/C2 for each model.', '', 'E10 is a common staging control. E11 is the trusted-builder limit. Neither is counted as a prevented policy attack. Results are descriptive for this host and synthetic workload; no statistical significance or production throughput is claimed.', '', f'Raw aggregate cross-check: `{summary["crosscheck"]["status"]}`.']
+        false_rejection=summary['false_rejection']['by_variant'][vid]
+        lines.append(f'| {vid} | {variant["model_bytes"]} | {warmed} | {fresh} | {fmt(o)} | {false_rejection["false_rejections"]}/{false_rejection["denominator"]} |')
+    lines += ['', f'All legitimate observations: {summary["false_rejection"]["false_rejections"]}/{summary["false_rejection"]["denominator"]} false rejections; infrastructure failures: {summary["false_rejection"]["infrastructure_failures"]}.', '', 'p95 uses nearest-rank; every statistics cell also records min, max and spread. Fresh-process time includes interpreter startup, imports, consume and JSON output; it is not described as a cold filesystem-cache result. Warmed in-process time calls consume repeatedly after imports. The same signed allowed release and final trusted policy are used across C0/C1/C2 for each model. The signature_integrity phase includes the model-signing subprocess and is not a measurement of the signature mathematics alone.', '', 'E10 is a common staging control. E11 is the trusted-builder limit. Neither is counted as a prevented policy attack. Results are descriptive for this host and synthetic workload; no statistical significance or production throughput is claimed.', '', f'Raw aggregate cross-check: `{summary["crosscheck"]["status"]}`.']
     markdown='\n'.join(lines)+'\n'; (report/'report.md').write_text(markdown)
     svg=(report/'timing.svg').read_text()
     (report/'report.html').write_text('<!doctype html><html lang="en"><meta charset="utf-8"><title>MLSC measurement</title><style>body{max-width:1200px;margin:2em auto;font:15px system-ui}pre{white-space:pre-wrap;background:#f8fafc;padding:1em}svg{max-width:100%;height:auto}</style><body><h1>MLSC measurement</h1>'+svg+'<pre>'+html.escape(markdown)+'</pre></body></html>')
@@ -218,8 +248,8 @@ def measure(config_path=None,repetitions=None,warmups=None,smoke=False,scenario_
         table=np.loadtxt(io.BytesIO(dataset.read_bytes()),delimiter=',',skiprows=1)
         variants=[_prepare_variant(work,dataset,table,training_config,v,initial) for v in effective['variants']]
         policies=_policies(variants,policy_root); final_policy=policies[-1]['path']
-        scenario=_scenario_summary(scenario_log) if scenario_log is not None else None
-        manifest={'schema_version':1,'run_id':run_id,'source':initial,'environment':host_environment(),'config':effective,'config_sha256':sha(canonical(effective)),'dataset':_relative(dataset),'dataset_sha256':digest(dataset),'scenario_matrix':scenario,'container_for_measured_revision':{'status':'not_executed','reason':'Docker excluded from this authorized stage; historical image evidence is not attributed to the measured revision'},'phase_boundaries':{'staging':'bounded descriptor-relative copy into a fresh private snapshot','format_input':'JSON/schema/ZIP/type audit and request conversion','signature_integrity':'combined model-signing verification of the staged payload','policy':'C2 allowlist and provenance policy checks','load_inference':'skops load plus predict and predict_proba','total':'consume call including result/source/environment/config setup and all reached phases; excludes interpreter startup/imports, training, signing and report generation','process_seconds':'fresh interpreter process from spawn through validated JSON completion; includes startup/imports and consume; not a cold filesystem-cache claim','startup_wrapper_seconds':'process_seconds minus consume total; includes startup/imports/wrapper and output overhead'},'variants':[{k:v[k] if k not in ('release','training') else _relative(v[k]) for k in ('id','training','release','release_id','model_bytes','payload_bytes','model_spec','accuracy_synthetic_holdout')} for v in variants],'policies':[{'id':p['id'],'path':_relative(p['path']),'allowed_variants':p['allowed_variants']} for p in policies]}
+        scenario=_scenario_summary(scenario_log,initial) if scenario_log is not None else None
+        manifest={'schema_version':1,'run_id':run_id,'source':initial,'environment':host_environment(),'config':effective,'config_sha256':sha(canonical(effective)),'dataset':_relative(dataset),'dataset_sha256':digest(dataset),'scenario_matrix':scenario,'schedule':{'variant_order':'cyclic rotation by repetition','mode_order':'cyclic rotation by repetition plus stable model index','recorded_fields':['order_index','variant_position','mode_position'],'expected_position_count_per_mode':effective['repetitions']//len(MODES) if effective['repetitions']%len(MODES)==0 else None},'container_for_measured_revision':{'status':'not_executed','reason':'Docker excluded from this authorized stage; historical image evidence is not attributed to the measured revision'},'phase_boundaries':{'staging':'bounded descriptor-relative copy into a fresh private snapshot','format_input':'JSON/schema/ZIP/type audit and request conversion','signature_integrity':'combined model-signing subprocess verification of the staged payload; includes process startup and backend work, not signature mathematics alone','policy':'C2 allowlist and provenance policy checks','load_inference':'skops load plus predict and predict_proba','total':'consume call including result/source/environment/config setup and all reached phases; excludes interpreter startup/imports, training, signing and report generation','process_seconds':'fresh interpreter process from spawn through validated JSON completion; includes startup/imports and consume; not a cold filesystem-cache claim','startup_wrapper_seconds':'process_seconds minus consume total; includes startup/imports/wrapper and output overhead'},'variants':[{k:v[k] if k not in ('release','training') else _relative(v[k]) for k in ('id','training','release','release_id','model_bytes','payload_bytes','model_spec','accuracy_synthetic_holdout')} for v in variants],'policies':[{'id':p['id'],'path':_relative(p['path']),'allowed_variants':p['allowed_variants']} for p in policies]}
         write_json(raw/'config.json',effective); write_json(raw/'environment.json',manifest['environment']); write_json(raw/'run.json',manifest)
         staging=work/'staging'; staging.mkdir(mode=0o700)
         for variant in variants:
@@ -230,24 +260,25 @@ def measure(config_path=None,repetitions=None,warmups=None,smoke=False,scenario_
             for execution,runner in (('warmed_in_process',_in_process),('fresh_process',_fresh_process)):
                 for repetition,order_index,variant,mode in _schedule(variants,effective['repetitions']):
                     result,process_seconds,wrapper=runner(variant,final_policy,mode,staging/execution/variant['id'])
-                    row={'schema_version':1,'run_id':run_id,'execution':execution,'variant':variant['id'],'model_bytes':variant['model_bytes'],'payload_bytes':variant['payload_bytes'],'repetition':repetition,'order_index':order_index,'mode':mode,'process_seconds':process_seconds,'startup_wrapper_seconds':wrapper,'result':result}
+                    row={'schema_version':1,'run_id':run_id,'execution':execution,'variant':variant['id'],'model_bytes':variant['model_bytes'],'payload_bytes':variant['payload_bytes'],'repetition':repetition,'order_index':order_index,'variant_position':order_index//len(MODES),'mode_position':order_index%len(MODES),'mode':mode,'process_seconds':process_seconds,'startup_wrapper_seconds':wrapper,'result':result}
                     f.write(canonical(validate(row,'measurement_row'))); f.flush(); rows.append(row)
         update_rows=[]
         with (raw/'legitimate-updates.jsonl').open('xb') as f:
             for repetition in range(effective['legitimate_update_repetitions']):
                 for policy in policies:
                     for variant in variants[:len(policy['allowed_variants'])]:
-                        result,_,_=_in_process(variant,policy['path'],'C2',staging/'legitimate-updates'/variant['id'])
-                        row={'schema_version':1,'run_id':run_id,'repetition':repetition,'policy_id':policy['id'],'variant':variant['id'],'expected':'success','actual':result['outcome'],'reason':result['reason'],'loader_called':result['loader_called'],'matched':result['outcome']=='success' and result['loader_called']}
+                        result,_,_=_in_process(variant,policy['path'],'C2',staging/'legitimate-updates'/variant['id'],require_allowed=False)
+                        row=legitimate_observation(run_id,repetition,policy['id'],variant['id'],result)
                         f.write(canonical(row)); f.flush(); update_rows.append(row)
         if source_state()!=initial: raise Infrastructure('SOURCE_CHANGED_DURING_MEASUREMENT')
         statistics_by_variant=aggregate(rows,variants); paired=_paired_overhead(rows,variants)
-        false_rejections=sum(not r['matched'] for r in update_rows); denominator=len(update_rows)
+        false_rejection=false_rejection_summary(update_rows,[v['id'] for v in variants])
         sample=[r['result']['timings']['total'] for r in rows if r['variant']==variants[0]['id'] and r['execution']=='warmed_in_process' and r['mode']=='C0']
         check=describe(sample); recorded=statistics_by_variant[variants[0]['id']]['warmed_in_process']['C0']['total']
         crosscheck={'cell':f'{variants[0]["id"]}/warmed_in_process/C0/total','raw_samples':len(sample),'recomputed_median_seconds':statistics.median(sample),'recorded_median_seconds':recorded['median_seconds'],'status':'passed' if check==recorded else 'failed'}
         if crosscheck['status']!='passed': raise Infrastructure('AGGREGATE_CROSSCHECK_FAILED')
-        summary={'schema_version':1,'run_id':run_id,'status':'verified','source':initial,'config_sha256':manifest['config_sha256'],'repetitions':effective['repetitions'],'warmups':effective['warmups'],'variants':manifest['variants'],'statistics':statistics_by_variant,'paired_overhead':paired,'false_rejection':{'false_rejections':false_rejections,'denominator':denominator,'rate':false_rejections/denominator if denominator else None,'policy_updates':len(policies),'legitimate_releases':len(variants)},'scenario_matrix':scenario,'crosscheck':crosscheck,'p95_method':'nearest-rank','limitations':['synthetic binary classification','single local host','no filesystem cache flush or cold-cache claim','descriptive statistics only; no statistical significance claim','C0/C1 are research references; C2 is the default security mode','Docker not executed for this exact revision']}
+        false_rejection.update(policy_updates=len(policies),legitimate_releases=len(variants))
+        summary={'schema_version':1,'report_type':'measurement','run_id':run_id,'status':'verified' if not false_rejection['infrastructure_failures'] else 'infrastructure_failure','source':initial,'config_sha256':manifest['config_sha256'],'repetitions':effective['repetitions'],'warmups':effective['warmups'],'variants':manifest['variants'],'statistics':statistics_by_variant,'paired_overhead':paired,'false_rejection':false_rejection,'scenario_matrix':scenario,'crosscheck':crosscheck,'p95_method':'nearest-rank','limitations':['synthetic binary classification','single local host','no filesystem cache flush or cold-cache claim','descriptive statistics only; no statistical significance claim','C0/C1 are research references; C2 is the default security mode','signature_integrity includes model-signing subprocess startup and backend work','Docker not executed for this exact revision']}
         write_json(report/'summary.json',summary)
         with (report/'statistics.csv').open('w',newline='') as f:
             writer=csv.DictWriter(f,fieldnames=['variant','model_bytes','execution','mode','phase','samples','median_seconds','p95_seconds','min_seconds','max_seconds','spread_seconds']); writer.writeheader()
@@ -256,6 +287,8 @@ def measure(config_path=None,repetitions=None,warmups=None,smoke=False,scenario_
                     for mode in MODES:
                         for phase,values in statistics_by_variant[variant['id']][execution][mode].items(): writer.writerow({'variant':variant['id'],'model_bytes':variant['model_bytes'],'execution':execution,'mode':mode,'phase':phase,**values})
         _svg(summary,report/'timing.svg'); _write_report(report,summary)
+        if false_rejection['infrastructure_failures']:
+            raise Infrastructure('LEGITIMATE_UPDATE_INFRASTRUCTURE_FAILURE')
         status.update(status='verified',raw=_relative(raw/'performance.jsonl'),summary=_relative(report/'summary.json'),report=_relative(report/'report.html'),scenario_matrix=scenario); write_json(raw/'status.json',status)
         return {'status':'verified','run_id':run_id,'raw':_relative(raw),'report':_relative(report),'source':initial,'model_bytes':{v['id']:v['model_bytes'] for v in variants},'repetitions':effective['repetitions'],'performance_rows':len(rows),'false_rejection':summary['false_rejection']}
     except Exception as e:

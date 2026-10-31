@@ -11,6 +11,8 @@
     "payload_bytes": {"type": "integer", "minimum": 1},
     "repetition": {"type": "integer", "minimum": 0},
     "order_index": {"type": "integer", "minimum": 0},
+    "variant_position": {"type": "integer", "minimum": 0},
+    "mode_position": {"type": "integer", "minimum": 0, "maximum": 2},
     "mode": {"enum": ["C0", "C1", "C2"]},
     "process_seconds": {"type": ["number", "null"], "minimum": 0},
     "startup_wrapper_seconds": {"type": ["number", "null"]},
@@ -18,7 +20,7 @@
   },
   "required": [
     "schema_version", "run_id", "execution", "variant", "model_bytes",
-    "payload_bytes", "repetition", "order_index", "mode", "process_seconds",
+    "payload_bytes", "repetition", "order_index", "variant_position", "mode_position", "mode", "process_seconds",
     "startup_wrapper_seconds", "result"
   ]
 }

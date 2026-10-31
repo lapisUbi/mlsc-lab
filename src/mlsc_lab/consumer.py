@@ -27,7 +27,10 @@ def format_check(staged,request,limits):
     if len(raw)>65536: raise Rejected('INPUT_SIZE_LIMIT')
     query=validate(parse_json(raw),'request')
     if query['features']!=schema['features']: raise Rejected('INPUT_SCHEMA_MISMATCH')
-    lock=(p/'requirements.lock').read_text()
+    try:
+        lock=(p/'requirements.lock').read_bytes().decode('utf-8')
+    except UnicodeDecodeError as exc:
+        raise Rejected('INVALID_LOCK_FORMAT') from exc
     lines=[s for s in lock.splitlines() if s and not s.startswith('#')]
     if not lines or any(not re.fullmatch(r'[a-zA-Z0-9_.-]+==[a-zA-Z0-9_.+!-]+ --hash=sha256:[0-9a-f]{64}',s) for s in lines): raise Rejected('INVALID_LOCK_FORMAT')
     try:

@@ -5,7 +5,7 @@
   "properties": {
     "schema_version": {
       "type": "integer",
-      "const": 1
+      "enum": [1, 2]
     },
     "model_id": {
       "type": "string",
@@ -136,6 +136,20 @@
         "C"
       ]
     },
+    "data_config": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {"type": "integer", "const": 1},
+        "rows": {"type": "integer", "minimum": 100, "maximum": 100000},
+        "features": {"type": "integer", "const": 10},
+        "data_seed": {"type": "integer", "minimum": 0},
+        "split_seed": {"type": "integer", "minimum": 0},
+        "model_seed": {"type": "integer", "minimum": 0},
+        "test_size": {"type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1}
+      },
+      "required": ["schema_version", "rows", "features", "data_seed", "split_seed", "model_seed", "test_size"]
+    },
     "model_spec": {
       "type": "object",
       "additionalProperties": false,
@@ -194,9 +208,21 @@
     "source",
     "dataset_sha256",
     "lock_sha256",
-    "training_config",
     "builder_id",
     "run_id",
     "outputs"
+  ],
+  "allOf": [
+    {
+      "if": {"properties": {"schema_version": {"const": 1}}},
+      "then": {"required": ["training_config"]}
+    },
+    {
+      "if": {"properties": {"schema_version": {"const": 2}}},
+      "then": {
+        "required": ["data_config", "model_spec"],
+        "not": {"required": ["training_config"]}
+      }
+    }
   ]
 }

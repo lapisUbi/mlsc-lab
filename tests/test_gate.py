@@ -55,10 +55,17 @@ def test_strict_json_before_load(lab,tmp_path,raw,file):
     release=copied(lab,tmp_path); (release/'payload'/file).write_bytes(raw)
     denied(run(lab,tmp_path,release,'C0'))
 
-@pytest.mark.parametrize('change',[{'schema_version':2},{'schema_version':True},{'extra':'no'},{'model_id':123},{'code_commit':False}])
+@pytest.mark.parametrize('change',[{'schema_version':3},{'schema_version':True},{'extra':'no'},{'model_id':123},{'code_commit':False}])
 def test_provenance_schema_rejects_unknown_fields_versions_types(lab,tmp_path,change):
     release=copied(lab,tmp_path); path=release/'payload/provenance.json'; p=read_json(path); p.update(change); write_json(path,p)
     denied(run(lab,tmp_path,release,'C0'))
+
+
+def test_non_utf8_lock_is_an_admission_rejection_before_load(lab,tmp_path):
+    release=copied(lab,tmp_path); (release/'payload/requirements.lock').write_bytes(b'package==1 --hash=sha256:'+b'f'*63+b'\xff')
+    result=run(lab,tmp_path,release,'C0')
+    denied(result)
+    assert result['reason']=='INVALID_LOCK_FORMAT'
 
 @pytest.mark.parametrize('kind',['extra','hidden','.git','directory','symlink','hardlink','fifo','socket','payload-symlink','root-symlink','parent-symlink','signature-symlink'])
 @pytest.mark.parametrize('mode',['C0','C2'])

@@ -32,7 +32,7 @@ public trust. Эти действия в текущем HANDOFF не выпол�
 
 ```sh
 PYTHONPATH=source-measured/src python -m mlsc_lab run --release evidence/releases/E1 \
-  --public-key source-measured/trust/public.pem --policy evidence/policy/current.json \
+  --public-key source-measured/trust/public.pem --policy evidence/policy/formal-current.json \
   --request source-measured/configs/request.json --staging verify-staging/E1
 ```
 
@@ -44,8 +44,11 @@ E7 exit 2/POLICY_DATASET. Этот exact-release workflow проверяется
 Исходник был извлечён из exact commit без `.git`, поэтому runtime source честно
 записал `code_commit=null, dirty=true`, а training provenance релизов не менялась.
 Первая попытка staging под `/tmp` сохранена как infrastructure failure: sandbox
-отображает владельца `/` и `/tmp` как UID 65534, что нарушает строгую проверку
-protected ancestors. Повтор с private staging в проектном `.local` прошёл.
+отображал владельца `/` и `/tmp` как UID 65534 при UID процесса 1000, что нарушало
+строгую проверку protected ancestors. Исторический успех с private staging в
+проектном `.local` относится к другому execution context, но старый evidence не
+сохранил достаточные сведения об ownership `/` в том контексте. Поэтому одной
+сменой пути он не объясняется и не считается полным воспроизведением этого отказа.
 
 ## Ограничения передачи
 
