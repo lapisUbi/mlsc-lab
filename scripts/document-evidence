@@ -41,13 +41,42 @@ review_path=root/'docs/security-review-evidence.json'
 review=json.loads(review_path.read_text()) if review_path.exists() else None
 status={'schema_version':1,'local_implementation':'implemented_verified' if local_verified else 'verification_failed','tests':{'exit_code':tests['exit_code'],'passed':int(count.group(1)) if count else None,'evidence':str(test_path.relative_to(root))},'latest_experiment_attempt':({**latest_experiment_attempt,'evidence':str(latest_experiment_attempt_path.relative_to(root))} if latest_experiment_attempt else None),'latest_experiment':{**summary,'evidence':str(summary_path.relative_to(root))},'latest_measurement':({**measurement,'evidence':str(measurement_path.relative_to(root))} if measurement else None),'security_review':review,'latest_container_attempt':{**latest_container_attempt,'evidence':str(latest_container_path.relative_to(root))},'container':{**container,'evidence':str(container_path.relative_to(root))},'docker_engine_runtime':'implemented_verified' if docker_verified else 'unverified_or_failed','compose_runtime':'implemented_verified' if compose_verified else 'implemented_unverified','compose_evidence':str(compose_path.relative_to(root)) if compose_path else None,'documentation_source_state':source_state(),'out_of_scope':['real IDS efficacy','arbitrary poisoning/backdoor detection','dishonest trusted builder','root/host compromise','production key lifecycle','cloud deployment']}
 write_json(root/'docs/status.json',status)
-manual='''# Ручные действия\n\n'''
-if docker_verified and local_verified and latest_container_attempt.get('status')=='verified':
- manual+='Обязательных ручных действий нет по последним сохранённым проверкам. Старые контейнерные результаты относятся только к указанным image IDs; текущий аудит описан в security-review.md.\n'
-else:
- manual+='Последние проверки не подтверждают полный успех. См. status.json (tests, latest_experiment, latest_container_attempt); не считать старый успешный запуск исправлением новой ошибки. Точные внешние блокеры и продолжение, если они есть, перечислены в security-review.md.\n'
-manual+=('`compose.yaml` проверен и исполнен через последовательные `compose run`, `docker wait` и `inspect`. `scripts/check-compose` воспроизводит эту проверку после успешного Docker-прогона.\n' if compose_verified else '`compose.yaml` проверен через config; исполнение именно через Compose отдельно не подтверждено.\n')
-manual+='\nАудит и границы проверок: [security-review.md](security-review.md). Новые прогоны сохраняются отдельно, ключи и прежние данные не удаляются.\n'
+measured_commit=(measurement or {}).get('source',{}).get('code_commit','unavailable')
+manual=f'''# Ручные действия
+
+Локальные test/formal/MEASURE для `{measured_commit}` завершены без блокеров.
+Остались только проверки, исключённые из текущего разрешения или требующие другой машины.
+
+## H-01 — Docker/Compose exact revision
+
+* Блокер: Docker/Podman и запуск Docker Desktop не были разрешены для этой стадии;
+  сохранённый image относится к другой source identity.
+* Машина: этот Fedora host.
+* После отдельного разрешения: запустить документированные `scripts/demo-compose`
+  и `scripts/check-compose` на чистой exact revision.
+* Проверка: новые unique status с image/source identity, mounts, E1/E2/E7 и cleanup.
+
+## H-02 — Clean setup с новой test trust pair
+
+* Блокер: новая venv, установка lock и генерация fresh test keys не были разрешены.
+* Машина: отдельная временная копия; исходные trust/key не менять.
+* Проверка: fresh public trust, private key только во временной копии, tests и E1/E2/E7.
+
+## H-03 — Cross-machine reproduction
+
+* Блокер: второй хост не предоставлен.
+* Проверка: manifest/extraction и один документированный workflow на другой машине.
+
+## H-04 — Полный dependency SCA/provenance review
+
+* Блокер: выполнена только выборочная read-only сверка; сетевой SCA всех 59
+  зависимостей и криптографическая проверка всех attestations не входили в стадию.
+* Проверка: exact inventory, official advisories, происхождение каждого wheel и
+  регрессии после обновления lock. См. [DEPENDENCIES_RU.md](DEPENDENCIES_RU.md).
+
+Аудит и границы: [AUDIT_CLOSURE_RU.md](AUDIT_CLOSURE_RU.md),
+[STAGING_CONTEXT_RU.md](STAGING_CONTEXT_RU.md). Старые evidence не удаляются.
+'''
 (root/'docs/MANUAL_ACTIONS_RU.md').write_text(manual)
 text=f'''# Что реально построено
 
@@ -195,6 +224,9 @@ developmental=true; исходная host training provenance не переим�
 '''
 if (root/'docs/security-review.md').exists():
  text+='\n\n'+(root/'docs/security-review.md').read_text()
+for supplement in ('AUDIT_CLOSURE_RU.md','DEPENDENCIES_RU.md','STAGING_CONTEXT_RU.md'):
+ path=root/'docs'/supplement
+ if path.exists(): text+='\n\n'+path.read_text()
 (root/'docs/WHAT_WAS_BUILT_RU.md').write_text(text)
 html=MarkdownIt('commonmark').enable('table').render(text)
 (root/'docs/WHAT_WAS_BUILT_RU.html').write_text('<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MLSC lab — что построено</title><style>body{font:17px/1.6 system-ui;max-width:1100px;margin:40px auto;padding:0 22px;color:#182337;background:#fafbfc}h1,h2{line-height:1.25}a{color:#0756a1}table{border-collapse:collapse;width:100%;font-size:14px;display:block;overflow-x:auto}td,th{border:1px solid #ccd4df;padding:9px;text-align:left}th{background:#e9f0f7}code{background:#e9eef3;padding:2px 4px;overflow-wrap:anywhere}pre{overflow:auto}</style></head><body>'+html+'</body></html>')

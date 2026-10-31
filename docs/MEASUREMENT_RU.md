@@ -83,3 +83,26 @@ Evidence: `results/raw/measure-20261031T101257-f2950a681b55/`,
 старый report показывал общий denominator 0/30 в каждой строке модели, хотя реальные
 per-model denominators были 15/10/5. Эти результаты сохранены как исторические и
 не используются как окончательное evidence после исправления scheduler/reporting.
+
+## Исправленный запуск 31 октября 2026
+
+Измеряемая чистая ревизия:
+`d8e3c37a45dfd62618ce41dfddeb505665a5e2b0`; tree SHA-256
+`8b39e40b215733fd493bb11199a54529de6bf8c0e5a780f75282986496132027`.
+Formal E1–E11: 78/78, 0 infrastructure failures, 28 admission rejections и
+0 loader-вызовов при отказах. MEASURE: 540 уникальных observations, по 30 в
+каждой из 18 model/mode/execution cells. Для каждой model/mode/execution позиции
+распределены 10/10/10. Legitimate updates: общий 0/30 false rejections и 0 infra;
+small/medium/large — 0/15, 0/10, 0/5.
+
+| Вариант | model.skops | warmed C0 median/p95 | warmed C1 median/p95 | warmed C2 median/p95 | fresh process C0/C1/C2 median | warmed C2−C0 median |
+|---|---:|---:|---:|---:|---:|---:|
+| small-logistic | 23 886 B | 0.023375 / 0.024646 s | 0.492107 / 0.506055 s | 0.492822 / 0.515786 s | 1.748400 / 2.271780 / 2.251633 s | 0.469530 s |
+| medium-mlp | 354 693 B | 0.028448 / 0.030930 s | 0.496344 / 0.520402 s | 0.504625 / 0.522594 s | 1.748366 / 2.283055 / 2.276236 s | 0.475724 s |
+| large-mlp | 1 167 749 B | 0.031293 / 0.034480 s | 0.500333 / 0.517746 s | 0.507986 / 0.524102 s | 1.768729 / 2.293063 / 2.295118 s | 0.475411 s |
+
+`signature_integrity` включает запуск subprocess `model-signing` и работу backend;
+эти числа нельзя интерпретировать как время одной математической операции подписи.
+Raw: `results/raw/measure-20261031T105453-120f289aa0b9/`; report:
+`results/reports/measure-20261031T105453-120f289aa0b9/`; formal:
+`results/raw/experiment-20261031T105043-ec8669716eec/`.

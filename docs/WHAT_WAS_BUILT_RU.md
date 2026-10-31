@@ -1,29 +1,23 @@
 # Что реально построено
 
-Лаборатория MLSC lab реализована и исполнена локально на Fedora. Актуальная
-измеряемая ревизия `50304cd497d264a4af3d209dc7f4b0582c277726`: formal E1–E11
-**78/78**, инфраструктурных ошибок **0**; pytest **153 passed**, один реальный
-Podman cleanup test исключён. Отдельный MEASURE содержит **540/540** performance
-observations и **0/30** false rejections для legitimate policy updates.
-Это факты fresh запусков 31 октября, а не обещания будущего исполнения.
-
-Docker/Compose для `50304cd…` **не исполнялись**. Сохранённые Docker/Compose
-результаты 19–20 октября относятся к конкретным старым image/source identities и
-не удостоверяют текущую ревизию. Старый `docs/status.json` из вложений, целевая
-HTML-архитектура до реализации и developmental evidence `c894df6/f23c98d…`
-сохранены как история, но не заменяют текущие fresh результаты.
+Лаборатория MLSC lab реализована в этом репозитории и запущена локально. Текущий
+отчёт содержит **78/78 совпавших исходов**, инфраструктурных ошибок
+**0**. Pytest: **159 passed**, exit **0**.
+Это факты сохранённых запусков, а не обещания будущего исполнения.
+Текущий local status: **implemented_verified**. Последняя попытка контейнеров:
+**verified**, [лог](../results/raw/containers-20261019T193907-b017af73b91c/status.json).
+Приведённый ниже успешный image — историческое свидетельство конкретного image ID;
+он не удостоверяет автоматически изменённое рабочее дерево.
 
 ## Проверенные результаты
 
 | Результат | Состояние | Фактическое доказательство |
 |---|---|---|
-| Formal E1–E11 | implemented+verified | [78 raw trials](../results/raw/experiment-20261031T100823-206e7949c89a/trials.jsonl), [summary](../results/reports/report-20261031T101124-88b73b0218e0/summary.json) |
-| Тесты безопасности | implemented+verified locally | [153 passed, 1 deselected](../results/raw/tests-20261031T102535-32b22fe8eb52/pytest.txt), [test_gate.py](../tests/test_gate.py), [test_review.py](../tests/test_review.py) |
-| MEASURE allowed releases | implemented+verified locally | [540 raw rows](../results/raw/measure-20261031T101257-f2950a681b55/performance.jsonl), [summary](../results/reports/measure-20261031T101257-f2950a681b55/summary.json), [HTML](../results/reports/measure-20261031T101257-f2950a681b55/report.html) |
-| Legitimate releases/policy updates | implemented+verified locally | [0/30 false rejections](../results/raw/measure-20261031T101257-f2950a681b55/legitimate-updates.jsonl) |
+| Полный local demo / pilot | implemented_verified | [JSONL](../results/raw/experiment-20261031T105043-ec8669716eec/trials.jsonl), [CSV](../results/reports/report-20261031T105339-171249d2cf96/trials.csv), [отчёт](../results/reports/report-20261031T105339-171249d2cf96/report.html) |
+| Тесты безопасности | implemented+verified | [pytest](../results/raw/tests-20261031T104951-612fbe9d8f04/pytest.txt), [test_gate.py](../tests/test_gate.py) |
 | model-signing local-key smoke | implemented+verified | [sign=0 / verify=0 / tamper=1](../results/raw/backend-smoke/result.json) |
 | Hash-pinned bootstrap | implemented+verified | [лог повторной установки](../results/raw/validation-initial/bootstrap.txt), [lock](../requirements.lock) |
-| Сохранённые контейнеры E1/E2/E7 через docker | historical verified image; current revision unverified | [historical status](../results/raw/containers-20261019T193907-b017af73b91c/status.json), [mounts signer](../results/raw/containers-20261019T193907-b017af73b91c/signer-inspect.json), [mutation](../results/raw/containers-20261019T193907-b017af73b91c/mutation-inspect.json), [consumer](../results/raw/containers-20261019T193907-b017af73b91c/consumer-inspect.json) |
+| Сохранённые контейнеры E1/E2/E7 через docker | verified; конкретный image | [status](../results/raw/containers-20261019T193907-b017af73b91c/status.json), [mounts signer](../results/raw/containers-20261019T193907-b017af73b91c/signer-inspect.json), [mutation](../results/raw/containers-20261019T193907-b017af73b91c/mutation-inspect.json), [consumer](../results/raw/containers-20261019T193907-b017af73b91c/consumer-inspect.json) |
 | Docker Engine | implemented+verified; сохранённый запуск | [диагностика](../results/raw/containers-20261019T193907-b017af73b91c/engine-diagnostics.json), [ручное действие](MANUAL_ACTIONS_RU.md) |
 | Compose configuration сохранённого запуска | implemented+verified | [docker compose config](../results/raw/containers-20261019T193907-b017af73b91c/compose-config-check.json) |
 | Последовательное исполнение Compose | implemented+verified | [фактический статус](../results/raw/compose-20261019t194007-c5f0fcc9543e/status.json) |
@@ -118,10 +112,10 @@ crash и timeout не становятся «обнаруженными атак
 digests, размеры, монотонные timings. Более ранний trial format допускает отсутствие
 дополнительных before/after storage hashes; новые E10 записывают оба.
 
-Последний отчёт: developmental=True; commits:
-`c894df605eb381185c57c0a9b9132bf23bc9ca4c`. Старые developmental результаты сохранены.
+Последний отчёт: developmental=False; commits:
+`d8e3c37a45dfd62618ce41dfddeb505665a5e2b0`. Старые developmental результаты сохранены.
 `--formal` проверяет чистоту ревизии до подготовки и во время эксперимента. Речь о
-пилоте из 39 наблюдений: статистические выводы о производительности не заявлены.
+пилоте из 78 наблюдений: статистические выводы о производительности не заявлены.
 Отдельных времён signature и hashing backend не предоставляет; записан совместный
 signature_integrity, недоступные части равны null. Отчёты строятся только из JSONL.
 
@@ -150,6 +144,14 @@ developmental=true; исходная host training provenance не переим�
 
 
 # Аудит и исправления безопасности — 20 октября 2026
+
+> Исторический аудит ниже относится к dirty source tree `f23c98d…` на base commit
+> `c894df6…`. Его исправления затем зафиксированы в `5fcfa86…`. Fresh formal
+> E1–E11 и MEASURE 31 октября выполнены на чистой ревизии `50304cd…`; результаты
+> находятся в `experiment-20261031T100823-206e7949c89a` и
+> `measure-20261031T101257-f2950a681b55`. Docker evidence этого документа остаётся
+> историческим. Checklist следующего независимого review:
+> [INDEPENDENT_REVIEW_RU.md](INDEPENDENT_REVIEW_RU.md).
 
 Аудит выполнен по фактическому коду, контракту и сохранённым результатам. Исправлены
 **8 групп подтверждённых дефектов**. Это ошибки защиты конфигурации staging,
@@ -279,19 +281,136 @@ no-new-privileges и network none. Задания завершались по о
 * File/ZIP bounds ограничивают входные байты, но не являются полной квотой RSS/CPU
   интерпретатора или доказательством безопасности всех возможных skops-графов.
   Проверена локальная Linux-система; другие платформы и файловые системы не проверялись.
-* Формальный локальный MEASURE выполнен на чистой ревизии `50304cd…`, но только на
-  одном Fedora host и синтетической задаче. Это descriptive benchmark без claims
-  статистической значимости или production throughput.
-* Реальный Podman cleanup test исключён, Docker/Compose exact revision не запускались.
-  Старые container flags относятся к разным evidence paths: container record может
-  иметь `compose_runtime_executed=false`, а отдельный Compose status подтверждает
-  последовательный старый запуск; ни один из них не переносится на `50304cd…`.
+* Формальный benchmark на новой чистой ревизии не запускался: рабочее дерево намеренно
+  сохранено с исправлениями, без нового commit. Это не блокирует проверенный developmental demo.
 
-Для локального повторения: `./scripts/test`, `./scripts/pilot --formal`, затем
-`./scripts/measure --scenario-log results/raw/FORMAL_RUN/trials.jsonl`.
-Проверенный handoff archive и два разных workflow описаны в
-[HANDOFF_RU.md](HANDOFF_RU.md); карта claims/evidence — в
-[EVIDENCE_MAP_RU.md](EVIDENCE_MAP_RU.md).
-Оставшиеся внешние/authority-зависимые действия перечислены в
-[MANUAL_ACTIONS_RU.md](MANUAL_ACTIONS_RU.md). Ни системные группы/права socket,
-ни настройки безопасности хоста не менялись.
+**Внешних блокеров и обязательных ручных действий нет.** Для повторения из корня проекта:
+`./scripts/test`, `./scripts/demo`; для Docker после штатного запуска пользовательского
+Docker Desktop — `DOCKER_CONTEXT=desktop-linux ./scripts/demo-compose`, затем
+`DOCKER_CONTEXT=desktop-linux ./scripts/check-compose`. Они создают новые evidence directories.
+Ни системные группы/права socket, ни настройки безопасности хоста не менялись.
+
+
+# Закрытие независимого аудита 31 октября 2026
+
+Исправления находятся в измеряемой чистой ревизии
+`d8e3c37a45dfd62618ce41dfddeb505665a5e2b0`. Старый запуск ревизии `50304cd`
+и архив `mlsc-lab-handoff-50304cd-final.tar.gz` сохранены без изменений; их
+известные методические ограничения не исправляются задним числом.
+
+| Finding | Исправление | Regression / фактическое evidence |
+|---|---|---|
+| Порядок режимов был связан с моделью | `_schedule` использует стабильный индекс модели; raw хранит `variant_position` и `mode_position` | `test_measurement_schedule_balances_each_mode_position_for_each_model`; в новом raw 54 position cells, в каждой count=10 |
+| Legitimate rejection прерывал run до записи | `_in_process(..., require_allowed=False)` и `legitimate_observation` сохраняют success/rejection/infra | `test_legitimate_rejection_and_infrastructure_are_recorded_separately`; новый run содержит 30 success, 0 rejection, 0 infra |
+| В каждой строке показывался общий 0/30 | `false_rejection_summary` и report используют per-variant denominator | Новый summary/report: small 0/15, medium 0/10, large 0/5; общий 0/30 |
+| `document-evidence` смешивал experiment и measurement summary | Оба summary имеют `report_type`; selector выбирает типы независимо | `test_documentation_does_not_hide_new_failed_runs`; реальный `scripts/document-evidence` завершился с 78/78 и 159 passed |
+| В HANDOFF была отсутствующая `policy/current.json` | Команда использует `evidence/policy/formal-current.json` | Путь проверяется при сборке нового handoff; старый архив остаётся историческим |
+| MLP provenance противоречила estimator | Provenance v2 разделяет `data_config` и единственный авторитетный `model_spec` | `test_provenance_v2_has_separate_data_and_authoritative_estimator_config`; MLP raw: max_iter=20, C=null; legacy v1 остаётся читаемым |
+| Не-UTF-8 lock становился infrastructure failure | Явный UTF-8 decode переводит ошибку в `INVALID_LOCK_FORMAT` | `test_non_utf8_lock_is_an_admission_rejection_before_load`; loader=false |
+| MEASURE принимал неполную/чужую formal matrix | Требуются verified/formal, полная матрица, 0 infra, 0 loader on denial и точное source equality | `test_formal_attachment_requires_complete_verified_matching_source`; новый MEASURE приложил formal 78/78 той же ревизии |
+| Неясное объяснение ownership staging | Контексты sandbox/host документированы отдельно | `STAGING_CONTEXT_RU.md`; исторический успех не переименован в доказательство идентичного контекста |
+
+Новый formal-run:
+`results/raw/experiment-20261031T105043-ec8669716eec/trials.jsonl`, SHA-256
+`508421fb3a07042d919592f7e0c015e5400de9ca739b2c9503ccaf5276e29236`.
+78/78 совпадений, 50 success, 28 admission rejection, 0 infrastructure failure,
+0 loader-вызовов при отказах.
+
+Новый MEASURE:
+`results/raw/measure-20261031T105453-120f289aa0b9/performance.jsonl`, SHA-256
+`ca6d2a8272ef4befb09b694381ceb3975b10d12d2d8c83e113ade36572d8edb0`.
+Все 540 trial cells уникальны; 18 model/mode/execution групп имеют по 30 строк;
+для каждой model/mode/execution позиции распределены 10/10/10. Независимо
+пересчитанные median и nearest-rank p95 small/warmed/C0 совпали с summary.
+
+Остаточные границы: Docker/Podman не запускались для этой ревизии; same-host не
+равен второй машине; advisory review зависимостей неполный; синтетические модели
+не доказывают качество IDS; dishonest trusted builder, root/host compromise и
+production key lifecycle остаются вне модели/объёма.
+
+
+# Собственный код и сторонние зависимости
+
+Собственный пакет проекта — `mlsc-lab 0.1.0`. Собственный вклад: admission gate,
+consumer-owned policy, descriptor-relative staging, orchestration C0/C1/C2,
+сценарный/измерительный runner, классификация исходов и evidence/reporting.
+Проект не реализует собственные алгоритмы ML или криптографические примитивы.
+
+| Назначение | Сторонний компонент |
+|---|---|
+| EC P-256 key generation и PEM | `cryptography 50.0.2` |
+| Подпись/проверка payload | CLI `model-signing 1.1.1` и его Sigstore stack |
+| Сериализация, type audit, load | `skops 0.16.0` |
+| LogisticRegression, MLP, scaler, split, synthetic data | `scikit-learn 1.9.1` |
+| Численные массивы | `numpy 2.5.4`, далее SciPy и другие зависимости |
+| JSON Schema | `jsonschema 4.26.0` |
+| Тесты | `pytest 9.1.1` |
+| Markdown → HTML | `markdown-it-py 4.2.0` |
+| Установка/сборка | `pip 26.2.1`, `setuptools 84.0.0`, `wheel 0.48.0` |
+
+`requirements.lock` содержит 59 точных версий и 59 SHA-256; его SHA-256 —
+`db98361e9b3491f86ce2149835105493841f624b0c546687f265027ac1b45587`.
+Это фиксирует выбранные байты, но не доказывает их безопасность.
+
+## Локально сверенные wheel-файлы
+
+Ниже SHA-256 локальных pure-Python wheel-файлов совпал с SHA-256 конкретного файла
+на официальной странице PyPI указанной версии:
+
+| Файл | SHA-256 |
+|---|---|
+| `model_signing-1.1.1-py3-none-any.whl` | `98eeb28bad960d7a3728045d0d3e424afcaba1740792c6d31a6afbc269bf28e7` |
+| `jsonschema-4.26.0-py3-none-any.whl` | `d489f15263b8d200f8387e64b4c3a75f06629559fb73deb8fdfb525f2dab50ce` |
+| `pytest-9.1.1-py3-none-any.whl` | `37a86b45efb9a47a61a36449063e8e18d0cab3161329fc099eb21783169c4f0c` |
+| `pip-26.2.1-py3-none-any.whl` | `71138adf1f4ca900cdb7d289c21b7494329f2332b6d85f0e1c42108c0384ed3e` |
+| `wheel-0.48.0-py3-none-any.whl` | `3217dcc807155e45db462d7ef2431f5ddda0d7273b700d05a67b271ceb1287ab` |
+| `markdown_it_py-4.2.0-py3-none-any.whl` | `9f7ebbcd14fe59494226453aed97c1070d83f8d24b6fc3a3bcf9a38092641c4a` |
+| `setuptools-84.0.0-py3-none-any.whl` | `51a52592b3b99e102b609654876bd65f19f999935166d1352678931132b0c670` |
+
+Для `model-signing 1.1.1` PyPI указывает Sigstore/model-transparency GitHub Actions
+attestation для release commit `49285522a7dfe1ae6ae51f9db2b183029727325a`, но
+attestation здесь криптографически заново не проверялась. Metadata пакета содержит
+`Development Status :: 3 - Alpha`; это существенное ограничение зрелости.
+
+## Ограниченный advisory review
+
+Внешний read-only review проверил отдельные известные advisories: используемые
+`skops 0.16.0`, `cryptography 50.0.2`, `sigstore 4.5.0`, `requests 2.34.2` и
+`urllib3 2.8.0` находятся выше указанных fixed versions для рассмотренных
+GHSA. Это не полный SCA всех 59 зависимостей, не проверка отсутствия будущих CVE,
+не анализ транзитивного кода и не доказательство отсутствия malware. Для
+`markdown-it-py 4.2.0` и `setuptools 84.0.0` PyPI provenance/Trusted Publishing
+не указаны; из этого нельзя выводить ни компрометацию, ни безопасность.
+
+Полная проверка advisories, происхождения всех platform-specific wheels и политика
+обновления lock с регрессионными тестами остаются отдельной внешней задачей.
+
+
+# Контексты проверки staging
+
+Исторический архив содержал неудачную попытку под `/tmp` и успешные результаты
+`0/2/2` в проектном `.local`, но не сохранил достаточный снимок ownership обоих
+execution contexts. Поэтому старый успех не считается объяснённым одной сменой пути.
+
+31 октября 2026 выполнены две read-only проверки одной и той же командой:
+
+```sh
+id
+stat -c '%n uid=%u gid=%g mode=%a' / /tmp /home \
+  /home/lapis/Documents/Universität/Diploma/mlsc-lab \
+  /home/lapis/Documents/Universität/Diploma/mlsc-lab/.local
+```
+
+В sandbox context процесс имел UID/GID 1000/1000, но `/`, `/tmp` и `/home`
+отображались владельцем UID/GID 65534/65534. Это приводит к
+`UNPROTECTED_STAGING_ANCESTOR`, потому что корень не принадлежит root или consumer.
+
+В явно разрешённом host execution context тот же процесс имел UID/GID 1000/1000 и
+SELinux context `unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023`; `/`, `/tmp`
+и `/home` принадлежали root (UID/GID 0/0), а project и `.local` — lapis
+(UID/GID 1000/1000). Это объясняет, почему строгая ancestor-проверка может дать
+разный результат без изменения кода.
+
+Новая handoff-проверка должна сохранять команду, context label, UID/GID и stat до
+каждого E1/E2/E7 запуска. Same-host host-context успех не является second-machine
+или sandbox-context воспроизведением.

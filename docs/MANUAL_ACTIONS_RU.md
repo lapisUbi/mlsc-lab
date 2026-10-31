@@ -1,35 +1,34 @@
 # Ручные действия
 
-Локальные test/formal/MEASURE не имеют блокеров. Остались только действия, для
-которых в текущем этапе не было разрешения или отдельной машины.
+Локальные test/formal/MEASURE для `d8e3c37a45dfd62618ce41dfddeb505665a5e2b0` завершены без блокеров.
+Остались только проверки, исключённые из текущего разрешения или требующие другой машины.
 
-## H-01 — Docker exact revision
+## H-01 — Docker/Compose exact revision
 
-* Блокер: Docker/Compose исключены из текущего разрешения; старый image не равен `50304cd…`.
+* Блокер: Docker/Podman и запуск Docker Desktop не были разрешены для этой стадии;
+  сохранённый image относится к другой source identity.
 * Машина: этот Fedora host.
-* После разрешения: `systemctl --user start docker-desktop`, затем
-  `DOCKER_CONTEXT=desktop-linux ./scripts/demo-compose` и
-  `DOCKER_CONTEXT=desktop-linux ./scripts/check-compose`.
-* Проверка: новые unique `containers-*` и `compose-*` status со source identity,
-  verified mounts, E1/E2/E7 и успешными cleanup records.
-* Возобновление: обновить status/WHAT только ссылками на новые evidence.
+* После отдельного разрешения: запустить документированные `scripts/demo-compose`
+  и `scripts/check-compose` на чистой exact revision.
+* Проверка: новые unique status с image/source identity, mounts, E1/E2/E7 и cleanup.
 
-## H-02 — Clean setup с новой trust pair
+## H-02 — Clean setup с новой test trust pair
 
-* Блокер: новая venv, установка lock и генерация fresh test keys требуют отдельного согласования.
-* Машина: отдельный временный checkout на этом host; оригинальный key не менять.
-* Команды: создать `.venv`, установить только `requirements.lock`, выполнить bootstrap,
-  tests и E1/E2/E7 с новой test keypair.
-* Проверка: новый public trust, private key только во временном checkout, 0600,
-  отсутствие private key в archive/manifest.
-* Возобновление: добавить clean-copy evidence; не называть same-host второй машиной.
+* Блокер: новая venv, установка lock и генерация fresh test keys не были разрешены.
+* Машина: отдельная временная копия; исходные trust/key не менять.
+* Проверка: fresh public trust, private key только во временной копии, tests и E1/E2/E7.
 
 ## H-03 — Cross-machine reproduction
 
 * Блокер: второй хост не предоставлен.
-* Проверка: распаковать handoff archive, проверить manifest и выполнить документированный
-  source rebuild либо exact-release verification.
-* Затронуто: только claim о переносимости; текущие локальные результаты остаются валидными.
+* Проверка: manifest/extraction и один документированный workflow на другой машине.
 
-Аудит и границы: [security-review.md](security-review.md),
-[INDEPENDENT_REVIEW_RU.md](INDEPENDENT_REVIEW_RU.md). Старые результаты не удаляются.
+## H-04 — Полный dependency SCA/provenance review
+
+* Блокер: выполнена только выборочная read-only сверка; сетевой SCA всех 59
+  зависимостей и криптографическая проверка всех attestations не входили в стадию.
+* Проверка: exact inventory, official advisories, происхождение каждого wheel и
+  регрессии после обновления lock. См. [DEPENDENCIES_RU.md](DEPENDENCIES_RU.md).
+
+Аудит и границы: [AUDIT_CLOSURE_RU.md](AUDIT_CLOSURE_RU.md),
+[STAGING_CONTEXT_RU.md](STAGING_CONTEXT_RU.md). Старые evidence не удаляются.
