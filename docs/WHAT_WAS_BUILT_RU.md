@@ -1,23 +1,29 @@
 # Что реально построено
 
-Лаборатория MLSC lab реализована в этом репозитории и запущена локально. Текущий
-отчёт содержит **39/39 совпавших исходов**, инфраструктурных ошибок
-**0**. Pytest: **152 passed**, exit **0**.
-Это факты сохранённых запусков, а не обещания будущего исполнения.
-Текущий local status: **implemented_verified**. Последняя попытка контейнеров:
-**verified**, [лог](../results/raw/containers-20261019T193907-b017af73b91c/status.json).
-Приведённый ниже успешный image — историческое свидетельство конкретного image ID;
-он не удостоверяет автоматически изменённое рабочее дерево.
+Лаборатория MLSC lab реализована и исполнена локально на Fedora. Актуальная
+измеряемая ревизия `50304cd497d264a4af3d209dc7f4b0582c277726`: formal E1–E11
+**78/78**, инфраструктурных ошибок **0**; pytest **153 passed**, один реальный
+Podman cleanup test исключён. Отдельный MEASURE содержит **540/540** performance
+observations и **0/30** false rejections для legitimate policy updates.
+Это факты fresh запусков 31 октября, а не обещания будущего исполнения.
+
+Docker/Compose для `50304cd…` **не исполнялись**. Сохранённые Docker/Compose
+результаты 19–20 октября относятся к конкретным старым image/source identities и
+не удостоверяют текущую ревизию. Старый `docs/status.json` из вложений, целевая
+HTML-архитектура до реализации и developmental evidence `c894df6/f23c98d…`
+сохранены как история, но не заменяют текущие fresh результаты.
 
 ## Проверенные результаты
 
 | Результат | Состояние | Фактическое доказательство |
 |---|---|---|
-| Полный local demo / pilot | implemented_verified | [JSONL](../results/raw/experiment-20261019T193713-286b66a9e105/trials.jsonl), [CSV](../results/reports/report-20261019T193857-54b5771be8c6/trials.csv), [отчёт](../results/reports/report-20261019T193857-54b5771be8c6/report.html) |
-| Тесты безопасности | implemented+verified | [pytest](../results/raw/tests-20261019T193605-0565ac49d566/pytest.txt), [test_gate.py](../tests/test_gate.py) |
+| Formal E1–E11 | implemented+verified | [78 raw trials](../results/raw/experiment-20261031T100823-206e7949c89a/trials.jsonl), [summary](../results/reports/report-20261031T101124-88b73b0218e0/summary.json) |
+| Тесты безопасности | implemented+verified locally | [153 passed, 1 deselected](../results/raw/tests-20261031T102535-32b22fe8eb52/pytest.txt), [test_gate.py](../tests/test_gate.py), [test_review.py](../tests/test_review.py) |
+| MEASURE allowed releases | implemented+verified locally | [540 raw rows](../results/raw/measure-20261031T101257-f2950a681b55/performance.jsonl), [summary](../results/reports/measure-20261031T101257-f2950a681b55/summary.json), [HTML](../results/reports/measure-20261031T101257-f2950a681b55/report.html) |
+| Legitimate releases/policy updates | implemented+verified locally | [0/30 false rejections](../results/raw/measure-20261031T101257-f2950a681b55/legitimate-updates.jsonl) |
 | model-signing local-key smoke | implemented+verified | [sign=0 / verify=0 / tamper=1](../results/raw/backend-smoke/result.json) |
 | Hash-pinned bootstrap | implemented+verified | [лог повторной установки](../results/raw/validation-initial/bootstrap.txt), [lock](../requirements.lock) |
-| Сохранённые контейнеры E1/E2/E7 через docker | verified; конкретный image | [status](../results/raw/containers-20261019T193907-b017af73b91c/status.json), [mounts signer](../results/raw/containers-20261019T193907-b017af73b91c/signer-inspect.json), [mutation](../results/raw/containers-20261019T193907-b017af73b91c/mutation-inspect.json), [consumer](../results/raw/containers-20261019T193907-b017af73b91c/consumer-inspect.json) |
+| Сохранённые контейнеры E1/E2/E7 через docker | historical verified image; current revision unverified | [historical status](../results/raw/containers-20261019T193907-b017af73b91c/status.json), [mounts signer](../results/raw/containers-20261019T193907-b017af73b91c/signer-inspect.json), [mutation](../results/raw/containers-20261019T193907-b017af73b91c/mutation-inspect.json), [consumer](../results/raw/containers-20261019T193907-b017af73b91c/consumer-inspect.json) |
 | Docker Engine | implemented+verified; сохранённый запуск | [диагностика](../results/raw/containers-20261019T193907-b017af73b91c/engine-diagnostics.json), [ручное действие](MANUAL_ACTIONS_RU.md) |
 | Compose configuration сохранённого запуска | implemented+verified | [docker compose config](../results/raw/containers-20261019T193907-b017af73b91c/compose-config-check.json) |
 | Последовательное исполнение Compose | implemented+verified | [фактический статус](../results/raw/compose-20261019t194007-c5f0fcc9543e/status.json) |
@@ -273,11 +279,16 @@ no-new-privileges и network none. Задания завершались по о
 * File/ZIP bounds ограничивают входные байты, но не являются полной квотой RSS/CPU
   интерпретатора или доказательством безопасности всех возможных skops-графов.
   Проверена локальная Linux-система; другие платформы и файловые системы не проверялись.
-* Формальный benchmark на новой чистой ревизии не запускался: рабочее дерево намеренно
-  сохранено с исправлениями, без нового commit. Это не блокирует проверенный developmental demo.
+* Формальный локальный MEASURE выполнен на чистой ревизии `50304cd…`, но только на
+  одном Fedora host и синтетической задаче. Это descriptive benchmark без claims
+  статистической значимости или production throughput.
+* Реальный Podman cleanup test исключён, Docker/Compose exact revision не запускались.
+  Старые container flags относятся к разным evidence paths: container record может
+  иметь `compose_runtime_executed=false`, а отдельный Compose status подтверждает
+  последовательный старый запуск; ни один из них не переносится на `50304cd…`.
 
-**Внешних блокеров и обязательных ручных действий нет.** Для повторения из корня проекта:
-`./scripts/test`, `./scripts/demo`; для Docker после штатного запуска пользовательского
-Docker Desktop — `DOCKER_CONTEXT=desktop-linux ./scripts/demo-compose`, затем
-`DOCKER_CONTEXT=desktop-linux ./scripts/check-compose`. Они создают новые evidence directories.
-Ни системные группы/права socket, ни настройки безопасности хоста не менялись.
+Для локального повторения: `./scripts/test`, `./scripts/pilot --formal`, затем
+`./scripts/measure --scenario-log results/raw/FORMAL_RUN/trials.jsonl`.
+Оставшиеся внешние/authority-зависимые действия перечислены в
+[MANUAL_ACTIONS_RU.md](MANUAL_ACTIONS_RU.md). Ни системные группы/права socket,
+ни настройки безопасности хоста не менялись.

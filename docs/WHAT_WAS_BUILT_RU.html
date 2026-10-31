@@ -1,12 +1,15 @@
-<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MLSC lab — что построено</title><style>body{font:17px/1.6 system-ui;max-width:1100px;margin:40px auto;padding:0 22px;color:#182337;background:#fafbfc}h1,h2{line-height:1.25}a{color:#0756a1}table{border-collapse:collapse;width:100%;font-size:14px;display:block;overflow-x:auto}td,th{border:1px solid #ccd4df;padding:9px;text-align:left}th{background:#e9f0f7}code{background:#e9eef3;padding:2px 4px;overflow-wrap:anywhere}pre{overflow:auto}</style></head><body><h1>Что реально построено</h1>
-<p>Лаборатория MLSC lab реализована в этом репозитории и запущена локально. Текущий
-отчёт содержит <strong>39/39 совпавших исходов</strong>, инфраструктурных ошибок
-<strong>0</strong>. Pytest: <strong>152 passed</strong>, exit <strong>0</strong>.
-Это факты сохранённых запусков, а не обещания будущего исполнения.
-Текущий local status: <strong>implemented_verified</strong>. Последняя попытка контейнеров:
-<strong>verified</strong>, <a href="../results/raw/containers-20261019T193907-b017af73b91c/status.json">лог</a>.
-Приведённый ниже успешный image — историческое свидетельство конкретного image ID;
-он не удостоверяет автоматически изменённое рабочее дерево.</p>
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MLSC lab — что реально построено</title><style>body{max-width:1180px;margin:2em auto;padding:0 1em;font:16px/1.55 system-ui;color:#172033}table{border-collapse:collapse;width:100%;font-size:14px}th,td{border:1px solid #cbd5e1;padding:.55em;vertical-align:top}th{background:#eef2ff}code{background:#f1f5f9;padding:.1em .25em}pre{overflow:auto;background:#0f172a;color:#e2e8f0;padding:1em}blockquote{border-left:4px solid #94a3b8;padding-left:1em;color:#475569}</style></head><body><h1>Что реально построено</h1>
+<p>Лаборатория MLSC lab реализована и исполнена локально на Fedora. Актуальная
+измеряемая ревизия <code>50304cd497d264a4af3d209dc7f4b0582c277726</code>: formal E1–E11
+<strong>78/78</strong>, инфраструктурных ошибок <strong>0</strong>; pytest <strong>153 passed</strong>, один реальный
+Podman cleanup test исключён. Отдельный MEASURE содержит <strong>540/540</strong> performance
+observations и <strong>0/30</strong> false rejections для legitimate policy updates.
+Это факты fresh запусков 31 октября, а не обещания будущего исполнения.</p>
+<p>Docker/Compose для <code>50304cd…</code> <strong>не исполнялись</strong>. Сохранённые Docker/Compose
+результаты 19–20 октября относятся к конкретным старым image/source identities и
+не удостоверяют текущую ревизию. Старый <code>docs/status.json</code> из вложений, целевая
+HTML-архитектура до реализации и developmental evidence <code>c894df6/f23c98d…</code>
+сохранены как история, но не заменяют текущие fresh результаты.</p>
 <h2>Проверенные результаты</h2>
 <table>
 <thead>
@@ -18,14 +21,24 @@
 </thead>
 <tbody>
 <tr>
-<td>Полный local demo / pilot</td>
-<td>implemented_verified</td>
-<td><a href="../results/raw/experiment-20261019T193713-286b66a9e105/trials.jsonl">JSONL</a>, <a href="../results/reports/report-20261019T193857-54b5771be8c6/trials.csv">CSV</a>, <a href="../results/reports/report-20261019T193857-54b5771be8c6/report.html">отчёт</a></td>
+<td>Formal E1–E11</td>
+<td>implemented+verified</td>
+<td><a href="../results/raw/experiment-20261031T100823-206e7949c89a/trials.jsonl">78 raw trials</a>, <a href="../results/reports/report-20261031T101124-88b73b0218e0/summary.json">summary</a></td>
 </tr>
 <tr>
 <td>Тесты безопасности</td>
-<td>implemented+verified</td>
-<td><a href="../results/raw/tests-20261019T193605-0565ac49d566/pytest.txt">pytest</a>, <a href="../tests/test_gate.py">test_gate.py</a></td>
+<td>implemented+verified locally</td>
+<td><a href="../results/raw/tests-20261031T102535-32b22fe8eb52/pytest.txt">153 passed, 1 deselected</a>, <a href="../tests/test_gate.py">test_gate.py</a>, <a href="../tests/test_review.py">test_review.py</a></td>
+</tr>
+<tr>
+<td>MEASURE allowed releases</td>
+<td>implemented+verified locally</td>
+<td><a href="../results/raw/measure-20261031T101257-f2950a681b55/performance.jsonl">540 raw rows</a>, <a href="../results/reports/measure-20261031T101257-f2950a681b55/summary.json">summary</a>, <a href="../results/reports/measure-20261031T101257-f2950a681b55/report.html">HTML</a></td>
+</tr>
+<tr>
+<td>Legitimate releases/policy updates</td>
+<td>implemented+verified locally</td>
+<td><a href="../results/raw/measure-20261031T101257-f2950a681b55/legitimate-updates.jsonl">0/30 false rejections</a></td>
 </tr>
 <tr>
 <td>model-signing local-key smoke</td>
@@ -39,8 +52,8 @@
 </tr>
 <tr>
 <td>Сохранённые контейнеры E1/E2/E7 через docker</td>
-<td>verified; конкретный image</td>
-<td><a href="../results/raw/containers-20261019T193907-b017af73b91c/status.json">status</a>, <a href="../results/raw/containers-20261019T193907-b017af73b91c/signer-inspect.json">mounts signer</a>, <a href="../results/raw/containers-20261019T193907-b017af73b91c/mutation-inspect.json">mutation</a>, <a href="../results/raw/containers-20261019T193907-b017af73b91c/consumer-inspect.json">consumer</a></td>
+<td>historical verified image; current revision unverified</td>
+<td><a href="../results/raw/containers-20261019T193907-b017af73b91c/status.json">historical status</a>, <a href="../results/raw/containers-20261019T193907-b017af73b91c/signer-inspect.json">mounts signer</a>, <a href="../results/raw/containers-20261019T193907-b017af73b91c/mutation-inspect.json">mutation</a>, <a href="../results/raw/containers-20261019T193907-b017af73b91c/consumer-inspect.json">consumer</a></td>
 </tr>
 <tr>
 <td>Docker Engine</td>
@@ -374,12 +387,17 @@ staging остаются предпосылками доверия. Упаков
 <li>File/ZIP bounds ограничивают входные байты, но не являются полной квотой RSS/CPU
 интерпретатора или доказательством безопасности всех возможных skops-графов.
 Проверена локальная Linux-система; другие платформы и файловые системы не проверялись.</li>
-<li>Формальный benchmark на новой чистой ревизии не запускался: рабочее дерево намеренно
-сохранено с исправлениями, без нового commit. Это не блокирует проверенный developmental demo.</li>
+<li>Формальный локальный MEASURE выполнен на чистой ревизии <code>50304cd…</code>, но только на
+одном Fedora host и синтетической задаче. Это descriptive benchmark без claims
+статистической значимости или production throughput.</li>
+<li>Реальный Podman cleanup test исключён, Docker/Compose exact revision не запускались.
+Старые container flags относятся к разным evidence paths: container record может
+иметь <code>compose_runtime_executed=false</code>, а отдельный Compose status подтверждает
+последовательный старый запуск; ни один из них не переносится на <code>50304cd…</code>.</li>
 </ul>
-<p><strong>Внешних блокеров и обязательных ручных действий нет.</strong> Для повторения из корня проекта:
-<code>./scripts/test</code>, <code>./scripts/demo</code>; для Docker после штатного запуска пользовательского
-Docker Desktop — <code>DOCKER_CONTEXT=desktop-linux ./scripts/demo-compose</code>, затем
-<code>DOCKER_CONTEXT=desktop-linux ./scripts/check-compose</code>. Они создают новые evidence directories.
-Ни системные группы/права socket, ни настройки безопасности хоста не менялись.</p>
+<p>Для локального повторения: <code>./scripts/test</code>, <code>./scripts/pilot --formal</code>, затем
+<code>./scripts/measure --scenario-log results/raw/FORMAL_RUN/trials.jsonl</code>.
+Оставшиеся внешние/authority-зависимые действия перечислены в
+<a href="MANUAL_ACTIONS_RU.md">MANUAL_ACTIONS_RU.md</a>. Ни системные группы/права socket,
+ни настройки безопасности хоста не менялись.</p>
 </body></html>
