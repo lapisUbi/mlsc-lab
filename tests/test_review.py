@@ -214,6 +214,38 @@ def test_manual_actions_requires_verified_tests_experiment_and_measurement(tmp_p
     assert (status['local_implementation']=='implemented_verified') is measurement_present
 
 
+@pytest.mark.parametrize(('missing','expected'),[
+    ('test_status','test status отсутствует'),
+    ('formal_status','formal status отсутствует'),
+    ('formal_summary','formal summary отсутствует'),
+    ('measurement_summary','MEASURE summary отсутствует'),
+    ('measurement_status','MEASURE status=missing'),
+])
+def test_documentation_requires_every_mandatory_evidence(tmp_path,missing,expected):
+    import shutil
+    root=tmp_path/'project'; (root/'scripts').mkdir(parents=True); (root/'docs').mkdir()
+    (root/'.venv').symlink_to(ROOT/'.venv',target_is_directory=True)
+    shutil.copyfile(ROOT/'scripts/document-evidence',root/'scripts/document-evidence')
+    from mlsc_lab.common import write_json
+    write_json(root/'results/raw/containers-new/status.json',{'status':'verified','engine':'docker','base_image':'fixture-image','base_id':'fixture-base','image_id':'fixture-id'})
+    if missing!='test_status':
+        write_json(root/'results/raw/tests-new/status.json',{'exit_code':0})
+        (root/'results/raw/tests-new/pytest.txt').write_text('3 passed')
+    if missing!='formal_status':
+        write_json(root/'results/raw/experiment-new/status.json',{'status':'verified','formal_requested':True})
+    if missing!='formal_summary':
+        write_json(root/'results/reports/experiment/summary.json',{'report_type':'experiment','matched':1,'trials':1,'infrastructure_failures':0,'complete_matrix':True,'developmental':False,'source_commits':['a'*40],'log':str(root/'results/raw/experiment/trials.jsonl')})
+    if missing!='measurement_summary':
+        measurement={'report_type':'measurement','schema_version':1,'run_id':'measure-ok','source':{'code_commit':'a'*40},'statistics':{},'false_rejection':{'false_rejections':0,'infrastructure_failures':0,'denominator':1}}
+        if missing!='measurement_status': measurement['status']='verified'
+        write_json(root/'results/reports/measure/summary.json',measurement)
+    p=subprocess.run([sys.executable,str(root/'scripts/document-evidence')],capture_output=True,text=True,timeout=30)
+    assert p.returncode==0,p.stderr
+    manual=(root/'docs/MANUAL_ACTIONS_RU.md').read_text()
+    assert 'завершены без блокеров' not in manual
+    assert expected in manual
+    assert read_json(root/'docs/status.json')['local_implementation']=='verification_failed'
+
 @pytest.mark.parametrize('protocol',[True,-1,999])
 def test_skops_protocol_default_deny(lab,tmp_path,protocol):
     import zipfile
