@@ -1,14 +1,17 @@
-# Передача стенда
+# Передача исправленного стенда
 
 ## Проверенная точка
 
-Измеряемый код: `50304cd497d264a4af3d209dc7f4b0582c277726`.
-Локально на Fedora выполнены 153 теста; один реальный Podman cleanup test
-целенаправленно исключён. Formal E1–E11 дал 78/78. MEASURE дал 540/540 строк и
-0/30 false rejections. Docker/Compose для этой точной ревизии не запускались;
-старые Docker evidence относятся к другим source identities.
+Измеряемый код:
+`d8e3c37a45dfd62618ce41dfddeb505665a5e2b0`, tree SHA-256
+`8b39e40b215733fd493bb11199a54529de6bf8c0e5a780f75282986496132027`.
+Локально на Fedora выполнены 159 тестов; один реальный Podman cleanup test
+целенаправленно исключён. Formal E1–E11 дал 78/78, 0 infrastructure failures.
+Исправленный MEASURE дал 540/540 строк, позиционный баланс 10/10/10 и 0/30 false
+rejections с per-model denominators 15/10/5. Docker/Compose для этой точной ревизии
+не запускались; старые container evidence относятся к другой source identity.
 
-## Два разных workflow
+## Два workflow
 
 ### Пересборка поведения из исходников
 
@@ -20,15 +23,13 @@ python3.12 -m venv .venv
 ./scripts/demo
 ```
 
-Новый независимый consumer требует новую test keypair и отдельно provisioned
-public trust. Эти действия в текущем HANDOFF не выполнялись: создание новых ключей
-и новой venv требует отдельного согласования. Команды выше документированы, но не
-являются заявлением о clean-machine воспроизведении.
+Эти команды требуют новую test keypair и отдельно provisioned public trust. Новая
+venv, установка и новые ключи в текущей стадии не выполнялись; same-host archive
+verification не является clean-machine rebuild.
 
-### Проверка архивированных точных релизов
+### Проверка архивированных exact releases
 
-В комплект входят подписанные E1/E2/E7 releases, исходный публичный ключ и policy,
-но не private key. Их можно проверить существующим совместимым окружением:
+Из корня распакованного комплекта, в уже совместимом окружении:
 
 ```sh
 PYTHONPATH=source-measured/src python -m mlsc_lab run --release evidence/releases/E1 \
@@ -37,26 +38,29 @@ PYTHONPATH=source-measured/src python -m mlsc_lab run --release evidence/release
 ```
 
 Ожидания: E1 exit 0/ALLOWED, E2 exit 2/SIGNATURE_OR_INTEGRITY_INVALID,
-E7 exit 2/POLICY_DATASET. Этот exact-release workflow проверяется при сборке
-комплекта без генерации или ротации ключа.
+E7 exit 2/POLICY_DATASET. В handoff-кандидате эти три команды фактически дали
+`0/2/2`; E1 вызвал loader, E2/E7 — нет. Проверка использовала host execution context
+с UID 1000, root-owned `/` и `/tmp`; точный context snapshot входит в evidence.
+Отдельный sandbox context отображал `/` и `/tmp` как UID 65534, поэтому это не
+заявляется как идентичное sandbox-воспроизведение. Подробности —
+[STAGING_CONTEXT_RU.md](STAGING_CONTEXT_RU.md).
 
-Фактическая same-host проверка дала именно `0/2/2`; E1 вызвал loader, E2/E7 — нет.
-Исходник был извлечён из exact commit без `.git`, поэтому runtime source честно
-записал `code_commit=null, dirty=true`, а training provenance релизов не менялась.
-Первая попытка staging под `/tmp` сохранена как infrastructure failure: sandbox
-отображал владельца `/` и `/tmp` как UID 65534 при UID процесса 1000, что нарушало
-строгую проверку protected ancestors. Исторический успех с private staging в
-проектном `.local` относится к другому execution context, но старый evidence не
-сохранил достаточные сведения об ownership `/` в том контексте. Поэтому одной
-сменой пути он не объясняется и не считается полным воспроизведением этого отказа.
+## Состав и ограничения
 
-## Ограничения передачи
+Комплект содержит два Git-снимка (`source-measured` и documentation checkpoint),
+Git bundle, текущие raw test/formal/MEASURE данные, CSV/SVG/HTML reports, подписанные
+E1/E2/E7 и measurement releases, public trust, policy, CHECKPOINT и SHA-256 manifest.
+Private key, `.venv`, `.local`, wheelhouse, `.env`, caches и unrelated files исключены.
 
-Same-host extraction и hash verification не равны проверке на другом компьютере.
-Новая venv, свежие test keys и Docker требуют отдельного разрешения. Private key,
-`.venv`, `.env`, caches и личные браузерные/учётные данные в архив не включаются.
+Финальный путь:
+`/home/lapis/Documents/Universität/Diploma/mlsc-lab-handoff-d8e3c37-reviewed.tar.gz`;
+SHA-256 хранится в соседнем `.sha256`. Сборка проверяет 209 manifest entries,
+распаковку, каждый хеш, отсутствие лишних файлов, unsafe tar members, запрещённых
+путей и PEM private-key markers. Это negative scan заданных признаков, не универсальный
+поиск любых возможных секретов.
 
-Итоговый путь: `/home/lapis/Documents/Universität/Diploma/mlsc-lab-handoff-50304cd-final.tar.gz`.
-Внутренний manifest содержит 205 файлов. Проверены распаковка, все SHA-256,
-полная Git bundle history и отсутствие `private.pem`, `.env`, `.venv`, pyc/cache
-и PEM private-key material. SHA-256 самого архива хранится в соседнем `.sha256`.
+Same-host проверка не равна второй машине. Новая venv/test keys, exact-revision
+Docker/Compose, cross-machine reproduction и полный SCA 59 зависимостей остаются
+отдельными ручными действиями в [MANUAL_ACTIONS_RU.md](MANUAL_ACTIONS_RU.md).
+Старый `mlsc-lab-handoff-50304cd-final.tar.gz` сохранён как исторический комплект с
+известным scheduler/reporting limitation и не переписывался.
