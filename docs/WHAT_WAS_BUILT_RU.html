@@ -1,7 +1,7 @@
 <!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MLSC lab — что построено</title><style>body{font:17px/1.6 system-ui;max-width:1100px;margin:40px auto;padding:0 22px;color:#182337;background:#fafbfc}h1,h2{line-height:1.25}a{color:#0756a1}table{border-collapse:collapse;width:100%;font-size:14px;display:block;overflow-x:auto}td,th{border:1px solid #ccd4df;padding:9px;text-align:left}th{background:#e9f0f7}code{background:#e9eef3;padding:2px 4px;overflow-wrap:anywhere}pre{overflow:auto}</style></head><body><h1>Что реально построено</h1>
 <p>Лаборатория MLSC lab реализована в этом репозитории и запущена локально. Текущий
 отчёт содержит <strong>78/78 совпавших исходов</strong>, инфраструктурных ошибок
-<strong>0</strong>. Pytest: <strong>159 passed</strong>, exit <strong>0</strong>.
+<strong>0</strong>. Pytest: <strong>161 passed</strong>, exit <strong>0</strong>.
 Это факты сохранённых запусков, а не обещания будущего исполнения.
 Текущий local status: <strong>implemented_verified</strong>. Последняя попытка контейнеров:
 <strong>verified</strong>, <a href="../results/raw/containers-20261019T193907-b017af73b91c/status.json">лог</a>.
@@ -25,7 +25,7 @@
 <tr>
 <td>Тесты безопасности</td>
 <td>implemented+verified</td>
-<td><a href="../results/raw/tests-20261031T104951-612fbe9d8f04/pytest.txt">pytest</a>, <a href="../tests/test_gate.py">test_gate.py</a></td>
+<td><a href="../results/raw/tests-20261031T111946-8cf09a3f0ba9/pytest.txt">pytest</a>, <a href="../tests/test_gate.py">test_gate.py</a></td>
 </tr>
 <tr>
 <td>model-signing local-key smoke</td>
@@ -392,8 +392,11 @@ Docker Desktop — <code>DOCKER_CONTEXT=desktop-linux ./scripts/demo-compose</co
 <code>DOCKER_CONTEXT=desktop-linux ./scripts/check-compose</code>. Они создают новые evidence directories.
 Ни системные группы/права socket, ни настройки безопасности хоста не менялись.</p>
 <h1>Закрытие независимого аудита 31 октября 2026</h1>
-<p>Исправления находятся в измеряемой чистой ревизии
-<code>d8e3c37a45dfd62618ce41dfddeb505665a5e2b0</code>. Старый запуск ревизии <code>50304cd</code>
+<p>Измерения относятся к чистой ревизии
+<code>d8e3c37a45dfd62618ce41dfddeb505665a5e2b0</code>. Последние validation/reporting
+исправления находятся в final source <code>7a24139</code>; они не меняют consumer, staging,
+policy, release bytes или измеряемые timing boundaries, поэтому полный benchmark
+не повторялся. Старый запуск ревизии <code>50304cd</code>
 и архив <code>mlsc-lab-handoff-50304cd-final.tar.gz</code> сохранены без изменений; их
 известные методические ограничения не исправляются задним числом.</p>
 <table>
@@ -423,7 +426,7 @@ Docker Desktop — <code>DOCKER_CONTEXT=desktop-linux ./scripts/demo-compose</co
 <tr>
 <td><code>document-evidence</code> смешивал experiment и measurement summary</td>
 <td>Оба summary имеют <code>report_type</code>; selector выбирает типы независимо</td>
-<td><code>test_documentation_does_not_hide_new_failed_runs</code>; реальный <code>scripts/document-evidence</code> завершился с 78/78 и 159 passed</td>
+<td><code>test_documentation_does_not_hide_new_failed_runs</code>; fresh final suite: 161 passed</td>
 </tr>
 <tr>
 <td>В HANDOFF была отсутствующая <code>policy/current.json</code></td>
@@ -442,8 +445,13 @@ Docker Desktop — <code>DOCKER_CONTEXT=desktop-linux ./scripts/demo-compose</co
 </tr>
 <tr>
 <td>MEASURE принимал неполную/чужую formal matrix</td>
-<td>Требуются verified/formal, полная матрица, 0 infra, 0 loader on denial и точное source equality</td>
-<td><code>test_formal_attachment_requires_complete_verified_matching_source</code>; новый MEASURE приложил formal 78/78 той же ревизии</td>
+<td>Требуются verified/formal, полная матрица, 0 infra, 0 loader on denial и точное равенство expected source для status, manifest и <code>result.source</code> каждой строки</td>
+<td><code>test_formal_attachment_requires_complete_verified_matching_source</code> содержит отрицательную row-mismatch регрессию; сохранённые 78 строк независимо сверены с <code>d8e3c37</code></td>
+</tr>
+<tr>
+<td>MANUAL_ACTIONS безусловно печатал успех</td>
+<td>Success-текст зависит от verified tests, formal status/report и MEASURE; иначе перечисляются фактические пробелы</td>
+<td>Регрессии: failed tests, failed experiment, missing MEASURE и полный success; fresh final suite 161 passed</td>
 </tr>
 <tr>
 <td>Неясное объяснение ownership staging</td>
@@ -467,6 +475,9 @@ Docker Desktop — <code>DOCKER_CONTEXT=desktop-linux ./scripts/demo-compose</co
 равен второй машине; advisory review зависимостей неполный; синтетические модели
 не доказывают качество IDS; dishonest trusted builder, root/host compromise и
 production key lifecycle остаются вне модели/объёма.</p>
+<p>Fresh validation final source: <code>results/raw/tests-20261031T111946-8cf09a3f0ba9/</code> —
+161 passed, 1 Podman test deselected. Это тесты final validation/reporting code;
+performance raw и formal execution остаются неизменяемым evidence <code>d8e3c37</code>.</p>
 <h1>Собственный код и сторонние зависимости</h1>
 <p>Собственный пакет проекта — <code>mlsc-lab 0.1.0</code>. Собственный вклад: admission gate,
 consumer-owned policy, descriptor-relative staging, orchestration C0/C1/C2,

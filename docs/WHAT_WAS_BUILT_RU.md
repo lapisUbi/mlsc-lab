@@ -2,7 +2,7 @@
 
 Лаборатория MLSC lab реализована в этом репозитории и запущена локально. Текущий
 отчёт содержит **78/78 совпавших исходов**, инфраструктурных ошибок
-**0**. Pytest: **159 passed**, exit **0**.
+**0**. Pytest: **161 passed**, exit **0**.
 Это факты сохранённых запусков, а не обещания будущего исполнения.
 Текущий local status: **implemented_verified**. Последняя попытка контейнеров:
 **verified**, [лог](../results/raw/containers-20261019T193907-b017af73b91c/status.json).
@@ -14,7 +14,7 @@
 | Результат | Состояние | Фактическое доказательство |
 |---|---|---|
 | Полный local demo / pilot | implemented_verified | [JSONL](../results/raw/experiment-20261031T105043-ec8669716eec/trials.jsonl), [CSV](../results/reports/report-20261031T105339-171249d2cf96/trials.csv), [отчёт](../results/reports/report-20261031T105339-171249d2cf96/report.html) |
-| Тесты безопасности | implemented+verified | [pytest](../results/raw/tests-20261031T104951-612fbe9d8f04/pytest.txt), [test_gate.py](../tests/test_gate.py) |
+| Тесты безопасности | implemented+verified | [pytest](../results/raw/tests-20261031T111946-8cf09a3f0ba9/pytest.txt), [test_gate.py](../tests/test_gate.py) |
 | model-signing local-key smoke | implemented+verified | [sign=0 / verify=0 / tamper=1](../results/raw/backend-smoke/result.json) |
 | Hash-pinned bootstrap | implemented+verified | [лог повторной установки](../results/raw/validation-initial/bootstrap.txt), [lock](../requirements.lock) |
 | Сохранённые контейнеры E1/E2/E7 через docker | verified; конкретный image | [status](../results/raw/containers-20261019T193907-b017af73b91c/status.json), [mounts signer](../results/raw/containers-20261019T193907-b017af73b91c/signer-inspect.json), [mutation](../results/raw/containers-20261019T193907-b017af73b91c/mutation-inspect.json), [consumer](../results/raw/containers-20261019T193907-b017af73b91c/consumer-inspect.json) |
@@ -293,8 +293,11 @@ Docker Desktop — `DOCKER_CONTEXT=desktop-linux ./scripts/demo-compose`, зат
 
 # Закрытие независимого аудита 31 октября 2026
 
-Исправления находятся в измеряемой чистой ревизии
-`d8e3c37a45dfd62618ce41dfddeb505665a5e2b0`. Старый запуск ревизии `50304cd`
+Измерения относятся к чистой ревизии
+`d8e3c37a45dfd62618ce41dfddeb505665a5e2b0`. Последние validation/reporting
+исправления находятся в final source `7a24139`; они не меняют consumer, staging,
+policy, release bytes или измеряемые timing boundaries, поэтому полный benchmark
+не повторялся. Старый запуск ревизии `50304cd`
 и архив `mlsc-lab-handoff-50304cd-final.tar.gz` сохранены без изменений; их
 известные методические ограничения не исправляются задним числом.
 
@@ -303,11 +306,12 @@ Docker Desktop — `DOCKER_CONTEXT=desktop-linux ./scripts/demo-compose`, зат
 | Порядок режимов был связан с моделью | `_schedule` использует стабильный индекс модели; raw хранит `variant_position` и `mode_position` | `test_measurement_schedule_balances_each_mode_position_for_each_model`; в новом raw 54 position cells, в каждой count=10 |
 | Legitimate rejection прерывал run до записи | `_in_process(..., require_allowed=False)` и `legitimate_observation` сохраняют success/rejection/infra | `test_legitimate_rejection_and_infrastructure_are_recorded_separately`; новый run содержит 30 success, 0 rejection, 0 infra |
 | В каждой строке показывался общий 0/30 | `false_rejection_summary` и report используют per-variant denominator | Новый summary/report: small 0/15, medium 0/10, large 0/5; общий 0/30 |
-| `document-evidence` смешивал experiment и measurement summary | Оба summary имеют `report_type`; selector выбирает типы независимо | `test_documentation_does_not_hide_new_failed_runs`; реальный `scripts/document-evidence` завершился с 78/78 и 159 passed |
+| `document-evidence` смешивал experiment и measurement summary | Оба summary имеют `report_type`; selector выбирает типы независимо | `test_documentation_does_not_hide_new_failed_runs`; fresh final suite: 161 passed |
 | В HANDOFF была отсутствующая `policy/current.json` | Команда использует `evidence/policy/formal-current.json` | Путь проверяется при сборке нового handoff; старый архив остаётся историческим |
 | MLP provenance противоречила estimator | Provenance v2 разделяет `data_config` и единственный авторитетный `model_spec` | `test_provenance_v2_has_separate_data_and_authoritative_estimator_config`; MLP raw: max_iter=20, C=null; legacy v1 остаётся читаемым |
 | Не-UTF-8 lock становился infrastructure failure | Явный UTF-8 decode переводит ошибку в `INVALID_LOCK_FORMAT` | `test_non_utf8_lock_is_an_admission_rejection_before_load`; loader=false |
-| MEASURE принимал неполную/чужую formal matrix | Требуются verified/formal, полная матрица, 0 infra, 0 loader on denial и точное source equality | `test_formal_attachment_requires_complete_verified_matching_source`; новый MEASURE приложил formal 78/78 той же ревизии |
+| MEASURE принимал неполную/чужую formal matrix | Требуются verified/formal, полная матрица, 0 infra, 0 loader on denial и точное равенство expected source для status, manifest и `result.source` каждой строки | `test_formal_attachment_requires_complete_verified_matching_source` содержит отрицательную row-mismatch регрессию; сохранённые 78 строк независимо сверены с `d8e3c37` |
+| MANUAL_ACTIONS безусловно печатал успех | Success-текст зависит от verified tests, formal status/report и MEASURE; иначе перечисляются фактические пробелы | Регрессии: failed tests, failed experiment, missing MEASURE и полный success; fresh final suite 161 passed |
 | Неясное объяснение ownership staging | Контексты sandbox/host документированы отдельно | `STAGING_CONTEXT_RU.md`; исторический успех не переименован в доказательство идентичного контекста |
 
 Новый formal-run:
@@ -327,6 +331,10 @@ Docker Desktop — `DOCKER_CONTEXT=desktop-linux ./scripts/demo-compose`, зат
 равен второй машине; advisory review зависимостей неполный; синтетические модели
 не доказывают качество IDS; dishonest trusted builder, root/host compromise и
 production key lifecycle остаются вне модели/объёма.
+
+Fresh validation final source: `results/raw/tests-20261031T111946-8cf09a3f0ba9/` —
+161 passed, 1 Podman test deselected. Это тесты final validation/reporting code;
+performance raw и formal execution остаются неизменяемым evidence `d8e3c37`.
 
 
 # Собственный код и сторонние зависимости
