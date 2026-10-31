@@ -9,12 +9,17 @@ from .common import Infrastructure, Rejected, PAYLOAD, canonical, sha
 DIR_FLAGS=os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW|os.O_CLOEXEC
 FILE_FLAGS=os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK|os.O_CLOEXEC
 
-def open_directory(path):
+def open_directory(path, protected=False):
     # Walk EVERY component; O_NOFOLLOW on just the final pathname is insufficient.
     path=os.path.abspath(path)
     fd=os.open('/',DIR_FLAGS)
     try:
         for part in Path(path).parts[1:]:
+            if protected:
+                st=os.fstat(fd)
+                # Sticky /tmp is safe only because every child is also owned by us/root.
+                if st.st_uid not in (0,os.getuid()) or (st.st_mode & 0o022 and not st.st_mode & stat.S_ISVTX):
+                    raise Infrastructure('UNPROTECTED_STAGING_ANCESTOR')
             new=os.open(part,DIR_FLAGS,dir_fd=fd); os.close(fd); fd=new
         return fd
     except BaseException:
@@ -31,7 +36,7 @@ def bounded_names(fd,limit):
 def stage(source, staging_root, limits):
     root=Path(staging_root)
     root.mkdir(parents=True,exist_ok=True,mode=0o700)
-    rootfd=open_directory(root)
+    rootfd=open_directory(root,protected=True)
     try:
         st=os.fstat(rootfd)
         if st.st_uid!=os.getuid() or stat.S_IMODE(st.st_mode)!=0o700:

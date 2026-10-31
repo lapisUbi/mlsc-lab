@@ -1,8 +1,12 @@
 <!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MLSC lab — что построено</title><style>body{font:17px/1.6 system-ui;max-width:1100px;margin:40px auto;padding:0 22px;color:#182337;background:#fafbfc}h1,h2{line-height:1.25}a{color:#0756a1}table{border-collapse:collapse;width:100%;font-size:14px;display:block;overflow-x:auto}td,th{border:1px solid #ccd4df;padding:9px;text-align:left}th{background:#e9f0f7}code{background:#e9eef3;padding:2px 4px;overflow-wrap:anywhere}pre{overflow:auto}</style></head><body><h1>Что реально построено</h1>
 <p>Лаборатория MLSC lab реализована в этом репозитории и запущена локально. Текущий
-отчёт содержит <strong>78/78 совпавших исходов</strong>, инфраструктурных ошибок
-<strong>0</strong>. Pytest: <strong>128 passed</strong>, exit <strong>0</strong>.
-Это факты сохранённых запусков, а не обещания будущего исполнения.</p>
+отчёт содержит <strong>39/39 совпавших исходов</strong>, инфраструктурных ошибок
+<strong>0</strong>. Pytest: <strong>152 passed</strong>, exit <strong>0</strong>.
+Это факты сохранённых запусков, а не обещания будущего исполнения.
+Текущий local status: <strong>implemented_verified</strong>. Последняя попытка контейнеров:
+<strong>verified</strong>, <a href="../results/raw/containers-20261019T193907-b017af73b91c/status.json">лог</a>.
+Приведённый ниже успешный image — историческое свидетельство конкретного image ID;
+он не удостоверяет автоматически изменённое рабочее дерево.</p>
 <h2>Проверенные результаты</h2>
 <table>
 <thead>
@@ -15,13 +19,13 @@
 <tbody>
 <tr>
 <td>Полный local demo / pilot</td>
-<td>implemented+verified</td>
-<td><a href="../results/raw/experiment-20261019T191122-e4e2fcc78d4f/trials.jsonl">JSONL</a>, <a href="../results/reports/report-20261019T191554-938bd5ec5718/trials.csv">CSV</a>, <a href="../results/reports/report-20261019T191554-938bd5ec5718/report.html">отчёт</a></td>
+<td>implemented_verified</td>
+<td><a href="../results/raw/experiment-20261019T193713-286b66a9e105/trials.jsonl">JSONL</a>, <a href="../results/reports/report-20261019T193857-54b5771be8c6/trials.csv">CSV</a>, <a href="../results/reports/report-20261019T193857-54b5771be8c6/report.html">отчёт</a></td>
 </tr>
 <tr>
 <td>Тесты безопасности</td>
 <td>implemented+verified</td>
-<td><a href="../results/raw/tests-20261019T185857-235477f8c8ce/pytest.txt">pytest</a>, <a href="../tests/test_gate.py">test_gate.py</a></td>
+<td><a href="../results/raw/tests-20261019T193605-0565ac49d566/pytest.txt">pytest</a>, <a href="../tests/test_gate.py">test_gate.py</a></td>
 </tr>
 <tr>
 <td>model-signing local-key smoke</td>
@@ -34,24 +38,24 @@
 <td><a href="../results/raw/validation-initial/bootstrap.txt">лог повторной установки</a>, <a href="../requirements.lock">lock</a></td>
 </tr>
 <tr>
-<td>Контейнеры E1/E2/E7 через docker</td>
-<td>implemented+verified</td>
-<td><a href="../results/raw/containers-20261019T191123-568ece72def6/status.json">status</a>, <a href="../results/raw/containers-20261019T191123-568ece72def6/signer-inspect.json">mounts signer</a>, <a href="../results/raw/containers-20261019T191123-568ece72def6/mutation-inspect.json">mutation</a>, <a href="../results/raw/containers-20261019T191123-568ece72def6/consumer-inspect.json">consumer</a></td>
+<td>Сохранённые контейнеры E1/E2/E7 через docker</td>
+<td>verified; конкретный image</td>
+<td><a href="../results/raw/containers-20261019T193907-b017af73b91c/status.json">status</a>, <a href="../results/raw/containers-20261019T193907-b017af73b91c/signer-inspect.json">mounts signer</a>, <a href="../results/raw/containers-20261019T193907-b017af73b91c/mutation-inspect.json">mutation</a>, <a href="../results/raw/containers-20261019T193907-b017af73b91c/consumer-inspect.json">consumer</a></td>
 </tr>
 <tr>
 <td>Docker Engine</td>
-<td>implemented+verified</td>
-<td><a href="../results/raw/containers-20261019T191123-568ece72def6/engine-diagnostics.json">диагностика</a>, <a href="MANUAL_ACTIONS_RU.md">ручное действие</a></td>
+<td>implemented+verified; сохранённый запуск</td>
+<td><a href="../results/raw/containers-20261019T193907-b017af73b91c/engine-diagnostics.json">диагностика</a>, <a href="MANUAL_ACTIONS_RU.md">ручное действие</a></td>
 </tr>
 <tr>
-<td>Compose configuration</td>
+<td>Compose configuration сохранённого запуска</td>
 <td>implemented+verified</td>
-<td><a href="../results/raw/containers-20261019T191123-568ece72def6/compose-config-check.json">docker compose config</a></td>
+<td><a href="../results/raw/containers-20261019T193907-b017af73b91c/compose-config-check.json">docker compose config</a></td>
 </tr>
 <tr>
 <td>Последовательное исполнение Compose</td>
 <td>implemented+verified</td>
-<td><a href="../results/raw/compose-20261019t191421-d8dc2fed6543/status.json">фактический статус</a></td>
+<td><a href="../results/raw/compose-20261019t194007-c5f0fcc9543e/status.json">фактический статус</a></td>
 </tr>
 <tr>
 <td>Реальные intrusion detection / произвольное poisoning / backdoors / dishonest builder / host-root compromise</td>
@@ -177,10 +181,10 @@ crash и timeout не становятся «обнаруженными атак
 ожидания/факты, reason, loader flag, source state, package environment, release/config
 digests, размеры, монотонные timings. Более ранний trial format допускает отсутствие
 дополнительных before/after storage hashes; новые E10 записывают оба.</p>
-<p>Последний отчёт: developmental=False; commits:
-<code>80dc12d45568b33d40d74ccdf04c6190e400339e</code>. Старые developmental результаты сохранены.
+<p>Последний отчёт: developmental=True; commits:
+<code>c894df605eb381185c57c0a9b9132bf23bc9ca4c</code>. Старые developmental результаты сохранены.
 <code>--formal</code> проверяет чистоту ревизии до подготовки и во время эксперимента. Речь о
-пилоте из 78 наблюдений: статистические выводы о производительности не заявлены.
+пилоте из 39 наблюдений: статистические выводы о производительности не заявлены.
 Отдельных времён signature и hashing backend не предоставляет; записан совместный
 signature_integrity, недоступные части равны null. Отчёты строятся только из JSONL.</p>
 <p><a href="../Dockerfile">Dockerfile</a>, <a href="../compose.yaml">compose.yaml</a>,
@@ -203,4 +207,179 @@ developmental=true; исходная host training provenance не переим�
 <a href="status.json">машиночитаемый статус</a>, <a href="MANUAL_ACTIONS_RU.md">ручные действия</a>.
 Прототип не включает Kubernetes, MLflow, cloud, web UI, LLM training, production KMS,
 управление отзывом ключей, внешнюю публикацию или защиту от root.</p>
+<h1>Аудит и исправления безопасности — 20 октября 2026</h1>
+<p>Аудит выполнен по фактическому коду, контракту и сохранённым результатам. Исправлены
+<strong>8 групп подтверждённых дефектов</strong>. Это ошибки защиты конфигурации staging,
+проверки результатов и надёжности runners; обход C2 при соблюдении исходной модели
+угроз не обнаружен. Утверждение не является доказательством отсутствия всех уязвимостей.
+Все исправления оставлены в рабочем дереве; push, deployment и ротация ключей не выполнялись.</p>
+<h2>Наблюдаемый результат</h2>
+<ul>
+<li><strong>152 passed</strong>, без пропущенных тестов: <a href="../results/raw/tests-20261019T193605-0565ac49d566/pytest.txt">полный pytest</a>.
+Сохранены прежние 128 тестов, добавлены 24 проверки в <a href="../tests/test_review.py">test_review.py</a>.</li>
+<li>Финальный <code>scripts/demo</code>: <strong>39/39</strong>, инфраструктурных ошибок <strong>0</strong>, 14 отказов и
+<strong>0 вызовов loader при отказах</strong>: <a href="../results/raw/experiment-20261019T193713-286b66a9e105/trials.jsonl">JSONL</a>,
+<a href="../results/raw/experiment-20261019T193713-286b66a9e105/status.json">статус запуска</a>,
+<a href="../results/reports/report-20261019T193857-54b5771be8c6/summary.json">отчёт с знаменателями</a>.</li>
+<li>Реальные Docker E1/E2/E7: <a href="../results/raw/containers-20261019T193907-b017af73b91c/status.json">status</a>.
+Реальный последовательный Compose: <a href="../results/raw/compose-20261019t194007-c5f0fcc9543e/status.json">status</a>.
+Образ <code>sha256:a58b72d73a62c6be0b7ea14c054b4f7c04766d61810e26823b59e70b2df354cb</code>.</li>
+<li><a href="../results/raw/security-review-20261019T193403-8bbf5536142e/integration-audit.json">Независимая проверка локальной интеграции</a>
+сопоставляет staged E2 с альтернативной моделью и её training-record; вероятности
+совпадают с альтернативным обучением и отличаются от baseline. Обе разновидности
+E7 действительно проходят подпись и загрузку в C1.</li>
+<li>Все <strong>234 прежние строки</strong> проверены заново по независимым ожиданиям: расхождений нет,
+<a href="../results/raw/security-review-20261019T193403-8bbf5536142e/historical-results-audit.json">результат</a>.
+Исходные журналы и прежние отчёты не переписаны.</li>
+<li><a href="../results/raw/security-review-20261019T193403-8bbf5536142e/final-checks.json">Финальная сверка</a>
+подтвердила неизменность metadata приватного ключа, публичного ключа, хешей всех
+прежних журналов и проверенного кода; все 72 HTML-ссылок существуют.
+<a href="../results/raw/security-review-20261019T193403-8bbf5536142e/runtime-cleanup.json">После выполнения</a>
+собственные контейнеры удалены, Docker Desktop возвращён в inactive, context — default.</li>
+</ul>
+<h2>Подтверждённые дефекты и регрессии</h2>
+<p>Каждая группа сначала воспроизведена падающим тестом. Проверки не отключались,
+ожидания scenarios.json не менялись. Под «до» ниже понимается сохранённый фактический
+pytest, а не реконструированный вывод.</p>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+<th>До исправления и наблюдаемое последствие</th>
+<th>Исправление и регрессия</th>
+<th>Доказательство до</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SR-01</td>
+<td>Staging проверял только собственные UID/0700; каталог-предок 0777 или 0770 принимался. Другой пользователь с правом записи в предка может перемещать его дочерние каталоги. Это нарушение предпосылки защищённого staging, не обход штатной конфигурации.</td>
+<td><code>open_directory(..., protected=True)</code> проверяет владельцев и права предков по fd. Записываемый предок отклоняется до load; sticky <code>/tmp</code> допустим только с доверенными владельцами компонентов. <code>test_staging_rejects_replaceable_ancestor</code>.</td>
+<td><a href="../results/raw/tests-20261019T192748-c1eb834b332e/pytest.txt">10 падений в первой серии</a></td>
+</tr>
+<tr>
+<td>SR-02</td>
+<td>Worker мог вернуть результат C0 на запрос C2, operation=verify либо success без loader, и decoder принимал ответ.</td>
+<td>Проверяются mode, operation и факт load для successful run. Некорректный ответ — infrastructure failure; наблюдавшийся loader=True сохраняется, а не скрывается. <code>test_worker_response_must_match_run_request</code>.</td>
+<td><a href="../results/raw/tests-20261019T192748-c1eb834b332e/pytest.txt">первая серия</a></td>
+</tr>
+<tr>
+<td>SR-03</td>
+<td>Report доверял <code>matched</code>, ожиданиям внутри строки и повторным строкам. Один trial мог увеличивать знаменатель несколько раз; знаменателей фаз не было.</td>
+<td>Пересчёт исходов и exit codes, сверка с независимым scenarios.json, запрет дубликатов ID и scenario/mode/repetition, проверка manifest и хеша сценариев. Добавлены planned/observed/missing, complete_matrix, outcome_counts, timing_samples. <code>test_report_*</code>.</td>
+<td><a href="../results/raw/tests-20261019T192748-c1eb834b332e/pytest.txt">первая серия</a></td>
+</tr>
+<tr>
+<td>SR-04</td>
+<td>Ненулевой exit mutation прерывал весь experiment до записи trial.</td>
+<td>Сбой, timeout и невозможность запуска mutation записываются как инфраструктурные ошибки; consumer не вызывается; остальные trials продолжаются. Реальный доброкачественный процесс с exit 7 воспроизводит сбой. <code>test_mutation_process_failure_is_recorded_for_every_trial</code>.</td>
+<td><a href="../results/raw/tests-20261019T192823-66fdfec5c70e/pytest.txt">mutation и engine</a></td>
+</tr>
+<tr>
+<td>SR-05</td>
+<td><code>--formal</code> проверял source перед каждым worker, но пропускал изменение во время последнего.</td>
+<td>Финальная сверка source до отчёта. Регрессия исполняет реальные consumers и вводит контролируемое изменение ответа source_state после последнего процесса; это fault injection проверки runner, а не новый формальный benchmark. <code>test_formal_run_checks_source_after_last_worker</code>.</td>
+<td><a href="../results/raw/tests-20261019T193019-77953fdfa8f4/pytest.txt">formal и cleanup</a></td>
+</tr>
+<tr>
+<td>SR-06</td>
+<td>Тайм-аут engine discovery не сохранялся; timeout команды терял её диагностику. Обычный <code>rm</code> не удалял работающий контейнер, который мог остаться после timeout.</td>
+<td>Диагностика сохраняется и при timeout/OSError; discovery может перейти к безопасному доступному engine. Cleanup выполняется и при ошибке create, принудительно удаляет только собственное уникальное имя и не скрывает первичную ошибку. Общие helpers используются Docker runner и Compose. Регрессия cleanup реально запустила и удалила непривилегированный rootless Podman sleeper; timeout проверяется реальным локальным процессом.</td>
+<td><a href="../results/raw/tests-20261019T192823-66fdfec5c70e/pytest.txt">discovery</a>, <a href="../results/raw/tests-20261019T193019-77953fdfa8f4/pytest.txt">timeout/cleanup</a></td>
+</tr>
+<tr>
+<td>SR-07</td>
+<td>Генератор документов писал implemented_verified даже после failed pytest и выбирал только успешные контейнерные записи. При отсутствии прежнего успеха падал.</td>
+<td>Последняя попытка отделена от исторического успеха; failed tests/experiment не дают зелёный local status, последние Docker/Compose ошибки видны. Генератор проверен настоящим subprocess на искусственных наборах evidence. <code>test_documentation_does_not_hide_new_failed_runs</code>.</td>
+<td><a href="../results/raw/tests-20261019T193036-da237cb4c58e/pytest.txt">ложный успех</a>, <a href="../results/raw/tests-20261019T193213-5c95bc0e98dd/pytest.txt">нет прежнего успеха</a></td>
+</tr>
+<tr>
+<td>SR-08</td>
+<td>Ошибка preparation не оставляла статуса experiment; старый успешный отчёт мог выглядеть текущим.</td>
+<td>Собственный status.json создаётся до подготовки: running, verified, expectation_mismatch либо infrastructure_failure. Генератор учитывает последнюю попытку, даже без отчёта. Оборванный процесс оставит running, а не verified. <code>test_failed_preparation_leaves_experiment_status</code> и проверки генератора.</td>
+<td><a href="../results/raw/tests-20261019T193547-40f5fff390f4/pytest.txt">preparation и устаревший отчёт</a></td>
+</tr>
+</tbody>
+</table>
+<p>Все перечисленные регрессии входят в финальные <strong>152 passed</strong>. Для границ обработки
+ошибок использовалась контролируемая подмена условий; проверки подписей, моделей,
+политик и основных E1/E2/E7 выполнялись настоящими библиотеками и ключами.</p>
+<h2>Проверенные границы без подтверждённого обхода</h2>
+<p><strong>До десериализации.</strong> <a href="../src/mlsc_lab/consumer.py">consumer.consume</a> выполняет staging,
+общую проверку формата/входа, C1 signature/integrity, C2 policy, затем настоящий
+<code>skops.io.load</code>. <code>loader_called=True</code> установлен непосредственно перед этим вызовом.
+Установленный skops 0.16.0 в <code>get_untrusted_types</code> создаёт дерево аудита и не вызывает
+<code>Node.construct</code>; это проверено просмотром исходника и наблюдением реального отказа
+E7 без единого construct. Подозрение о ранней десериализации не подтвердилось:
+<a href="../results/raw/security-review-20261019T193403-8bbf5536142e/skops-audit-boundary.txt">исходник границы</a>,
+<code>test_denial_never_constructs_skops_nodes</code>. Пустой дополнительный allowlist остаётся
+явным: неизвестный <code>pathlib.Path</code> отклоняется, обнаруженные типы не передаются в trusted.
+Неизвестные, отрицательные и boolean skops protocol отклоняются до load.</p>
+<p><strong>Пути и байты.</strong> <a href="../src/mlsc_lab/staging.py">staging.py</a> использует O_NOFOLLOW/O_DIRECTORY
+на каждом компоненте источника, open относительно fd, O_NONBLOCK, fstat, regular-file
+и nlink=1, ограничения количества/размера/суммарного копирования. Проверены symlink
+на корне/предке/payload/signature, подмена между listing/open, hardlink, FIFO, socket,
+лишние и скрытые файлы, изменение при копировании. После staging consumer работает
+только со снимком; E10 и отдельная замена всего source directory подтверждают отсутствие
+повторного чтения источника. Отдельный verify не авторизует будущий run. Защита
+путей назначения теперь дополнительно отклоняет небезопасных предков staging.</p>
+<p><strong>Подпись и конфигурация.</strong> Payload — ровно четыре flat-файла, signature.json отделена.
+Закрытый набор файлов действует независимо от backend ignore rules. Backend явно
+получает <code>--no-ignore-git-paths</code> и <code>--no-ignore_unsigned_files</code>; signed resources должны
+покрывать точные имена. Проверена мутация каждого payload-файла. Ключ берётся из
+отдельного consumer path, не из signature hint; политика provisioned из собственного
+trusted training-record вне disposable storage. C2 остаётся default CLI/API; C0/C1
+требуют явного research. Некорректная policy даёт инфраструктурную ошибку, неизвестные
+версии/поля/типы, duplicate JSON keys, NaN/Infinity и overflow — отказ до загрузки.
+Неопределённый backend rejection остаётся SIGNATURE_OR_INTEGRITY_INVALID; timeout
+не записывается как обнаруженная атака.</p>
+<p><strong>Provenance.</strong> Обучение хеширует сохранённые данные, фиксирует source до/после обучения
+и отказывается при изменении. Pack сверяет model/schema/lock и provenance с записью
+обучения; policy создаётся в доверенной подготовке. Null commit не wildcard. В новых
+запусках фактический HEAD — <code>c894df605eb381185c57c0a9b9132bf23bc9ca4c</code>, dirty=true,
+developmental=true, tree digest <code>f23c98d46f5cb75778b94be51f15c07382d9365e6610a1d43801b0f886335ea2</code>.
+Новые результаты не обозначены clean/formal. В образе нет Git: runtime source честно
+имеет commit=null; host training identity сохранена. Старые модели не переименованы
+новой ревизией. Подписанная ложь trusted builder в E11 по-прежнему принимается согласно
+заранее заданному ожиданию — это предел доверия, не обнаружение poisoning.</p>
+<p><strong>Контейнеры.</strong> Новый образ действительно собран из 59 hash-verified wheels; private key
+не входит ни в исходный context, ни в dependency context/COPY. В каждом job выполнены
+проверки отсутствия <code>/app/.local</code>, <code>/app/trust</code>, <code>/app/.git</code>. Signer получает private key
+readonly; mutation имеет единственный bind <code>/artifacts:rw</code>, без ключа, trust, policy,
+staging; consumer имеет readonly storage/trust/policy и отдельные writable staging/results.
+Inspect проверяет реальные mounts, non-root, read-only root, cap-drop ALL,
+no-new-privileges и network none. Задания завершались по очереди; exit codes проверены.
+<a href="../results/raw/security-review-20261019T193403-8bbf5536142e/container-audit.json">Сводка inspect и шести результатов consumer</a>.
+Для Docker и Compose дополнительно сохранены E1-C0, E2-C0, E7-C1; они не меняют default C2.</p>
+<p><strong>Отчёт и время.</strong> Ожидания scenarios.json сохранены. Новые trials schema-validated,
+реальный process exit проверяется вместе с JSON. Argparse exit 2, crash и timeout
+не являются admission rejection. План из manifest — 39, наблюдений — 39, отсутствует 0.
+Число загрузок C0/C1/C2 — 13/8/4; подпись измерена в 13 C1 и 13 C2, policy в 8 C2.
+Медианы фаз включают все исходы, дошедшие до этой фазы; null исключён с явным
+знаменателем timing_samples. Total — время consume, без запуска/import worker;
+вызов backend входит в signature_integrity. Для отдельного импортированного JSONL
+без manifest число плановых ячеек может быть только выведено из наблюдаемых repetition;
+для подтверждения полноты запуска нужно сохранять experiment.json вместе с логом.</p>
+<h2>Остаточные ограничения и ручные действия</h2>
+<ul>
+<li>Модель угроз из <a href="project-contract.md">контракта</a> не расширена: root/host compromise,
+изменение защищённого consumer/policy/key, компрометация зависимости и нечестный
+trusted builder не покрываются. Проверка типа/подписи не доказывает честность модели.</li>
+<li>Локальный mutation subprocess того же UID — доверенный генератор benign fixture,
+<strong>не sandbox</strong>: отсутствие ключа в argv не запрещает ему читать файлы этого UID.
+Изоляция недоверенной роли продемонстрирована именно контейнерными mounts.</li>
+<li>Trusted training-record, выбранные CLI пути key/policy, training workspace и защищённый
+staging остаются предпосылками доверия. Упаковка не обещает защиту от параллельного
+нечестного изменения trusted build. Режимы C0/C1 предназначены для лаборатории.</li>
+<li>File/ZIP bounds ограничивают входные байты, но не являются полной квотой RSS/CPU
+интерпретатора или доказательством безопасности всех возможных skops-графов.
+Проверена локальная Linux-система; другие платформы и файловые системы не проверялись.</li>
+<li>Формальный benchmark на новой чистой ревизии не запускался: рабочее дерево намеренно
+сохранено с исправлениями, без нового commit. Это не блокирует проверенный developmental demo.</li>
+</ul>
+<p><strong>Внешних блокеров и обязательных ручных действий нет.</strong> Для повторения из корня проекта:
+<code>./scripts/test</code>, <code>./scripts/demo</code>; для Docker после штатного запуска пользовательского
+Docker Desktop — <code>DOCKER_CONTEXT=desktop-linux ./scripts/demo-compose</code>, затем
+<code>DOCKER_CONTEXT=desktop-linux ./scripts/check-compose</code>. Они создают новые evidence directories.
+Ни системные группы/права socket, ни настройки безопасности хоста не менялись.</p>
 </body></html>

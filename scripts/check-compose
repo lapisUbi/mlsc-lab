@@ -7,6 +7,7 @@ if Path(sys.executable).resolve()!=Path(root/'.venv/bin/python').resolve():
     os.execv(str(root/'.venv/bin/python'),[str(root/'.venv/bin/python'),__file__])
 import json,subprocess,shutil
 from mlsc_lab.common import ROOT,unique_id,write_json,read_json,validate
+from mlsc_lab.containers import recorded_command,remove_job
 uid=unique_id('compose').lower(); out=ROOT/'results/raw'/uid; out.mkdir()
 try:
     previous=max([p.parent for p in (ROOT/'results/raw').glob('containers-*/status.json') if (s:=read_json(p)).get('engine')=='docker' and s.get('status')=='verified'],key=lambda p:p.stat().st_mtime)
@@ -19,15 +20,13 @@ try:
     shutil.copyfile(fixtures/'training/alternate/model.skops',storage/'alternate.skops')
     env={**os.environ,'LAB_UID':str(os.getuid()),'LAB_GID':str(os.getgid()),'LAB_WHEELS':str(previous/'dependency-context'),'LAB_ARTIFACTS':str(storage),'LAB_PRIVATE_KEY':str(ROOT/'.local/keys/private.pem'),'LAB_PUBLIC_KEY':str(ROOT/'trust/public.pem'),'LAB_POLICY':str(mounts['/policy/current.json']),'LAB_STAGING':str(staging),'LAB_RESULTS':str(results)}
     def command(args,label):
-        p=subprocess.run(args,env=env,capture_output=True,text=True,timeout=180); write_json(out/(label+'.json'),{'argv':args,'exit_code':p.returncode,'stdout':p.stdout,'stderr':p.stderr})
-        if p.returncode: raise RuntimeError(label+' failed; see '+str(out/(label+'.json')))
-        return p.stdout
+        return recorded_command(out,args,label,timeout=180,env=env)
     image=json.loads(command(['docker','image','inspect','mlsc-lab:local'],'image-inspect'))[0]
     assert image['Id']==read_json(previous/'status.json')['image_id']
     for role in ['signer','mutation','consumer']:
         name=uid+'-'+role
-        command(['docker','compose','-p',uid,'run','--no-deps','--name',name,'-d',role],role+'-create')
         try:
+            command(['docker','compose','-p',uid,'run','--no-deps','--name',name,'-d',role],role+'-create')
             code=command(['docker','wait',name],role+'-wait'); assert code.strip()=='0'
             command(['docker','logs',name],role+'-logs')
             info=json.loads(command(['docker','inspect',name],role+'-inspect'))[0]
@@ -36,7 +35,11 @@ try:
             assert info['Config']['User']==f'{os.getuid()}:{os.getgid()}'
             assert info['HostConfig']['ReadonlyRootfs'] and not info['HostConfig']['Privileged']
             assert info['HostConfig']['NetworkMode']=='none' and 'ALL' in info['HostConfig']['CapDrop']
-        finally: command(['docker','rm',name],role+'-remove')
+        finally:
+            failed=sys.exc_info()[0] is not None
+            try: remove_job(command,'docker',name,role+'-remove')
+            except Exception:
+                if not failed: raise
     for case,reason in [('E1','ALLOWED'),('E2','SIGNATURE_OR_INTEGRITY_INVALID'),('E7','POLICY_DATASET')]:
         result=validate(read_json(results/(case+'.json')),'result'); assert result['reason']==reason
     write_json(out/'status.json',{'status':'verified','engine':'docker-compose','image_id':image['Id'],'sequential_jobs':['signer','mutation','consumer'],'scenarios':['E1','E2','E7'],'mount_restrictions_verified':True,'compose_runtime_executed':True})

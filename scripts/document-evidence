@@ -14,23 +14,36 @@ def rel(p): return '../'+str(p.relative_to(root))
 reports=[p for p in (root/'results/reports').glob('*/summary.json')]
 summary_path=latest(reports); summary=json.loads(summary_path.read_text())
 test_path=latest(list((root/'results/raw').glob('tests-*/status.json'))); tests=json.loads(test_path.read_text()); test_text=(test_path.parent/'pytest.txt').read_text(); count=re.search(r'(\d+) passed',test_text)
+container_attempt_paths=list((root/'results/raw').glob('containers-*/status.json'))
+latest_container_path=latest(container_attempt_paths)
+latest_container_attempt=json.loads(latest_container_path.read_text())
 containers=[]
 for p in (root/'results/raw').glob('containers-*/status.json'):
  x=json.loads(p.read_text())
  if x.get('status')=='verified': containers.append((p,x))
-container_path,container=max(containers,key=lambda x:(x[1].get('engine')=='docker',x[0].stat().st_mtime))
-compose_records=[p for p in (root/'results/raw').glob('compose-*/status.json') if json.loads(p.read_text()).get('status')=='verified']
+container_path,container=max(containers,key=lambda x:x[0].stat().st_mtime) if containers else (latest_container_path,{'engine':'unverified','base_image':'unverified','base_id':'unverified',**latest_container_attempt})
+compose_records=list((root/'results/raw').glob('compose-*/status.json'))
 compose_path=latest(compose_records) if compose_records else None
-compose_verified=compose_path is not None
-docker_verified=any(x.get('engine')=='docker' for _,x in containers)
-status={'schema_version':1,'local_implementation':'implemented_verified','tests':{'exit_code':tests['exit_code'],'passed':int(count.group(1)) if count else None,'evidence':str(test_path.relative_to(root))},'latest_experiment':{**summary,'evidence':str(summary_path.relative_to(root))},'container':{**container,'evidence':str(container_path.relative_to(root))},'docker_engine_runtime':'implemented_verified' if docker_verified else 'blocked','compose_runtime':'implemented_verified' if compose_verified else 'implemented_unverified','compose_evidence':str(compose_path.relative_to(root)) if compose_path else None,'documentation_source_state':source_state(),'out_of_scope':['real IDS efficacy','arbitrary poisoning/backdoor detection','dishonest trusted builder','root/host compromise','production key lifecycle','cloud deployment']}
+compose_verified=compose_path is not None and json.loads(compose_path.read_text()).get('status')=='verified'
+docker_attempts=[p for p in container_attempt_paths if json.loads(p.read_text()).get('engine')=='docker']
+docker_verified=bool(docker_attempts) and json.loads(latest(docker_attempts).read_text()).get('status')=='verified'
+local_verified=tests['exit_code']==0 and summary['matched']==summary['trials'] and summary['infrastructure_failures']==0 and summary.get('complete_matrix',True)
+experiment_attempts=list((root/'results/raw').glob('experiment-*/status.json'))
+latest_experiment_attempt_path=latest(experiment_attempts) if experiment_attempts else None
+latest_experiment_attempt=json.loads(latest_experiment_attempt_path.read_text()) if latest_experiment_attempt_path else None
+if latest_experiment_attempt is not None:
+ local_verified=local_verified and latest_experiment_attempt['status']=='verified'
+review_path=root/'docs/security-review-evidence.json'
+review=json.loads(review_path.read_text()) if review_path.exists() else None
+status={'schema_version':1,'local_implementation':'implemented_verified' if local_verified else 'verification_failed','tests':{'exit_code':tests['exit_code'],'passed':int(count.group(1)) if count else None,'evidence':str(test_path.relative_to(root))},'latest_experiment_attempt':({**latest_experiment_attempt,'evidence':str(latest_experiment_attempt_path.relative_to(root))} if latest_experiment_attempt else None),'latest_experiment':{**summary,'evidence':str(summary_path.relative_to(root))},'security_review':review,'latest_container_attempt':{**latest_container_attempt,'evidence':str(latest_container_path.relative_to(root))},'container':{**container,'evidence':str(container_path.relative_to(root))},'docker_engine_runtime':'implemented_verified' if docker_verified else 'unverified_or_failed','compose_runtime':'implemented_verified' if compose_verified else 'implemented_unverified','compose_evidence':str(compose_path.relative_to(root)) if compose_path else None,'documentation_source_state':source_state(),'out_of_scope':['real IDS efficacy','arbitrary poisoning/backdoor detection','dishonest trusted builder','root/host compromise','production key lifecycle','cloud deployment']}
 write_json(root/'docs/status.json',status)
 manual='''# Ручные действия\n\n'''
-if docker_verified:
- manual+='Обязательных ручных действий нет: локальные сценарии, тесты и Docker-задания выполнены.\n'
+if docker_verified and local_verified and latest_container_attempt.get('status')=='verified':
+ manual+='Обязательных ручных действий нет по последним сохранённым проверкам. Старые контейнерные результаты относятся только к указанным image IDs; текущий аудит описан в security-review.md.\n'
 else:
- manual+='''Локальная лаборатория и OCI-задания через rootless Podman выполнены. Следующее действие нужно **только для дополнительной проверки именно Docker Engine**; оно не блокирует локальную работу.\n\n| Поле | Значение |\n|---|---|\n| ID | MAN-D01 |\n| Наблюдаемый блокер | Системный Docker socket недоступен пользователю; Docker Desktop CLI запущен, но Engine socket пока недоступен. Rootless Podman доступен и прошёл E1/E2/E7. |\n| Машина | Этот пользовательский Linux-компьютер, графическая сессия пользователя lapis |\n| Действие | Открыть Docker Desktop и завершить требуемый приложением запуск Engine. Не менять права socket или системные группы ради лаборатории. |\n| Точная проверка | `docker --context desktop-linux info` |\n| Продолжение | `cd /home/lapis/Documents/Universität/Diploma/mlsc-lab` затем `DOCKER_CONTEXT=desktop-linux ./scripts/demo-compose` |\n| Ожидаемый результат | JSON `status=verified`, `engine=docker`; E1 ALLOWED, E2 SIGNATURE_OR_INTEGRITY_INVALID, E7 POLICY_DATASET; mount_restrictions_verified=true |\n| Затронутые результаты | Только проверка выполнения в Docker; локальные logs/tests и успешный Podman run уже сохранены |\n| Как возобновить | После доступности Engine повторить указанную команду; затем `./scripts/document-evidence`. Новые evidence directories сохранят старые. |\n\n'''
+ manual+='Последние проверки не подтверждают полный успех. См. status.json (tests, latest_experiment, latest_container_attempt); не считать старый успешный запуск исправлением новой ошибки. Точные внешние блокеры и продолжение, если они есть, перечислены в security-review.md.\n'
 manual+=('`compose.yaml` проверен и исполнен через последовательные `compose run`, `docker wait` и `inspect`. `scripts/check-compose` воспроизводит эту проверку после успешного Docker-прогона.\n' if compose_verified else '`compose.yaml` проверен через config; исполнение именно через Compose отдельно не подтверждено.\n')
+manual+='\nАудит и границы проверок: [security-review.md](security-review.md). Новые прогоны сохраняются отдельно, ключи и прежние данные не удаляются.\n'
 (root/'docs/MANUAL_ACTIONS_RU.md').write_text(manual)
 text=f'''# Что реально построено
 
@@ -38,18 +51,22 @@ text=f'''# Что реально построено
 отчёт содержит **{summary['matched']}/{summary['trials']} совпавших исходов**, инфраструктурных ошибок
 **{summary['infrastructure_failures']}**. Pytest: **{status['tests']['passed']} passed**, exit **{tests['exit_code']}**.
 Это факты сохранённых запусков, а не обещания будущего исполнения.
+Текущий local status: **{status["local_implementation"]}**. Последняя попытка контейнеров:
+**{latest_container_attempt["status"]}**, [лог]({rel(latest_container_path)}).
+Приведённый ниже успешный image — историческое свидетельство конкретного image ID;
+он не удостоверяет автоматически изменённое рабочее дерево.
 
 ## Проверенные результаты
 
 | Результат | Состояние | Фактическое доказательство |
 |---|---|---|
-| Полный local demo / pilot | implemented+verified | [JSONL]({rel(Path(summary['log']))}), [CSV]({rel(summary_path.parent/'trials.csv')}), [отчёт]({rel(summary_path.parent/'report.html')}) |
-| Тесты безопасности | implemented+verified | [pytest]({rel(test_path.parent/'pytest.txt')}), [test_gate.py](../tests/test_gate.py) |
+| Полный local demo / pilot | {status["local_implementation"]} | [JSONL]({rel(Path(summary['log']))}), [CSV]({rel(summary_path.parent/'trials.csv')}), [отчёт]({rel(summary_path.parent/'report.html')}) |
+| Тесты безопасности | {"implemented+verified" if tests["exit_code"]==0 else "failed"} | [pytest]({rel(test_path.parent/'pytest.txt')}), [test_gate.py](../tests/test_gate.py) |
 | model-signing local-key smoke | implemented+verified | [sign=0 / verify=0 / tamper=1](../results/raw/backend-smoke/result.json) |
 | Hash-pinned bootstrap | implemented+verified | [лог повторной установки](../results/raw/validation-initial/bootstrap.txt), [lock](../requirements.lock) |
-| Контейнеры E1/E2/E7 через {container['engine']} | implemented+verified | [status]({rel(container_path)}), [mounts signer]({rel(container_path.parent/'signer-inspect.json')}), [mutation]({rel(container_path.parent/'mutation-inspect.json')}), [consumer]({rel(container_path.parent/'consumer-inspect.json')}) |
-| Docker Engine | {'implemented+verified' if docker_verified else 'blocked; безопасная альтернатива Podman проверена'} | [диагностика]({rel(container_path.parent/'engine-diagnostics.json')}), [ручное действие](MANUAL_ACTIONS_RU.md) |
-| Compose configuration | implemented+verified | [docker compose config]({rel(container_path.parent/'compose-config-check.json')}) |
+| Сохранённые контейнеры E1/E2/E7 через {container['engine']} | {container["status"]}; конкретный image | [status]({rel(container_path)}), [mounts signer]({rel(container_path.parent/'signer-inspect.json')}), [mutation]({rel(container_path.parent/'mutation-inspect.json')}), [consumer]({rel(container_path.parent/'consumer-inspect.json')}) |
+| Docker Engine | {'implemented+verified; сохранённый запуск' if docker_verified else 'unverified / failed; см. последний лог'} | [диагностика]({rel(container_path.parent/'engine-diagnostics.json')}), [ручное действие](MANUAL_ACTIONS_RU.md) |
+| Compose configuration сохранённого запуска | {"implemented+verified" if container.get("compose_config_validated") else "unverified"} | [docker compose config]({rel(container_path.parent/'compose-config-check.json')}) |
 | Последовательное исполнение Compose | {'implemented+verified' if compose_verified else 'implemented+unverified'} | {'[фактический статус]('+rel(compose_path)+')' if compose_verified else 'Не подтверждено'} |
 | Реальные intrusion detection / произвольное poisoning / backdoors / dishonest builder / host-root compromise | out-of-scope | [контракт и модель угроз](project-contract.md) |
 
@@ -172,6 +189,8 @@ developmental=true; исходная host training provenance не переим�
 Прототип не включает Kubernetes, MLflow, cloud, web UI, LLM training, production KMS,
 управление отзывом ключей, внешнюю публикацию или защиту от root.
 '''
+if (root/'docs/security-review.md').exists():
+ text+='\n\n'+(root/'docs/security-review.md').read_text()
 (root/'docs/WHAT_WAS_BUILT_RU.md').write_text(text)
 html=MarkdownIt('commonmark').enable('table').render(text)
 (root/'docs/WHAT_WAS_BUILT_RU.html').write_text('<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MLSC lab — что построено</title><style>body{font:17px/1.6 system-ui;max-width:1100px;margin:40px auto;padding:0 22px;color:#182337;background:#fafbfc}h1,h2{line-height:1.25}a{color:#0756a1}table{border-collapse:collapse;width:100%;font-size:14px;display:block;overflow-x:auto}td,th{border:1px solid #ccd4df;padding:9px;text-align:left}th{background:#e9f0f7}code{background:#e9eef3;padding:2px 4px;overflow-wrap:anywhere}pre{overflow:auto}</style></head><body>'+html+'</body></html>')

@@ -4,31 +4,46 @@ import os
 import shutil
 import subprocess
 import sys
-from .common import ROOT,unique_id,write_json,read_json,digest
+from .common import ROOT,unique_id,write_json,read_json,digest,source_state
 from .fixtures import prepare
 
 BASE='docker.io/library/python:3.12.12-slim-bookworm@sha256:2986c55feb36e6cae00fa1fefb454283e4b33f35e75ff8bdd123b134130be301'
 
+def recorded_command(out,args,name,timeout=300,env=None):
+    try:
+        p=subprocess.run(args,capture_output=True,text=True,timeout=timeout,env=env)
+    except (subprocess.TimeoutExpired,OSError) as e:
+        def text(value): return value.decode(errors='replace') if isinstance(value,bytes) else value or ''
+        write_json(out/(name+'.json'),{'argv':args,'error':type(e).__name__,'stdout':text(getattr(e,'stdout',None)),'stderr':text(getattr(e,'stderr',None))})
+        raise
+    write_json(out/(name+'.json'),{'argv':args,'returncode':p.returncode,'stdout':p.stdout,'stderr':p.stderr})
+    if p.returncode: raise RuntimeError(name+' failed; see '+str(out/(name+'.json')))
+    return p.stdout
+
+def remove_job(command,engine,name,label):
+    return command([engine,'rm','--force',name],label)
+
 def run():
     out=ROOT/'results/raw'/unique_id('containers'); out.mkdir(parents=True)
+    build_source=source_state()
     diagnostics=[]; engine=None
     for name in ['docker','podman']:
         if not shutil.which(name): continue
-        p=subprocess.run([name,'info'],capture_output=True,text=True,timeout=30)
-        diagnostics.append({'engine':name,'returncode':p.returncode,'stdout':p.stdout,'stderr':p.stderr})
-        if p.returncode==0:
-            if name=='podman':
-                info=json.loads(subprocess.check_output([name,'info','--format','json']))
-                if not info['host']['security']['rootless']: continue
-            engine=name; break
+        try:
+            p=subprocess.run([name,'info'],capture_output=True,text=True,timeout=30)
+            diagnostics.append({'engine':name,'returncode':p.returncode,'stdout':p.stdout,'stderr':p.stderr})
+            if p.returncode==0:
+                if name=='podman':
+                    info=json.loads(subprocess.check_output([name,'info','--format','json'],timeout=30))
+                    if not info['host']['security']['rootless']: continue
+                engine=name; break
+        except (OSError,subprocess.TimeoutExpired,subprocess.CalledProcessError,ValueError,KeyError) as e:
+            diagnostics.append({'engine':name,'error':type(e).__name__})
     write_json(out/'engine-diagnostics.json',diagnostics)
     if not engine:
         write_json(out/'status.json',{'status':'blocked','reason':'NO_ACCESSIBLE_CONTAINER_ENGINE'}); print(out); return 1
     def command(args,name,timeout=300):
-        p=subprocess.run(args,capture_output=True,text=True,timeout=timeout)
-        write_json(out/(name+'.json'),{'argv':args,'returncode':p.returncode,'stdout':p.stdout,'stderr':p.stderr})
-        if p.returncode: raise RuntimeError(name+' failed; see '+str(out/(name+'.json')))
-        return p.stdout
+        return recorded_command(out,args,name,timeout)
     try:
         # A separate dependency context contains only locked public wheels, never keys.
         wheels=ROOT/'.local/wheels'; wheels.mkdir(parents=True,exist_ok=True)
@@ -64,8 +79,8 @@ def run():
             args=[engine,'create','--name',name,'--user',f'{os.getuid()}:{os.getgid()}','--read-only','--cap-drop','ALL','--security-opt','no-new-privileges','--network','none','--tmpfs','/tmp:rw,noexec,nosuid,size=64m,mode=1777']
             if engine=='podman': args+=['--userns','keep-id']
             for host,dest,mode in mounts: args+=['--volume',f'{host}:{dest}:{mode},z']
-            command(args+['mlsc-lab:local',role],role+'-create')
             try:
+                command(args+['mlsc-lab:local',role],role+'-create')
                 info=json.loads(command([engine,'inspect',name],role+'-inspect'))[0]
                 actual={m['Destination']:m for m in info['Mounts'] if m['Type']=='bind'}
                 assert set(actual)=={d for _,d,_ in mounts}
@@ -74,12 +89,19 @@ def run():
                     assert bool(actual[dest]['RW'])==(mode=='rw')
                 assert info['HostConfig']['Privileged'] is False
                 assert info['Config']['User'] not in ('','0','0:0')
+                assert info['HostConfig']['ReadonlyRootfs']
+                assert info['HostConfig']['NetworkMode']=='none'
+                assert 'ALL' in info['HostConfig']['CapDrop'] or 'all' in info['HostConfig']['CapDrop']
+                assert any('no-new-privileges' in opt for opt in info['HostConfig']['SecurityOpt'])
                 command([engine,'start','--attach',name],role+'-run',180)
                 final=json.loads(command([engine,'inspect',name],role+'-completed'))[0]
                 assert final['State']['ExitCode']==0
             finally:
-                command([engine,'rm',name],role+'-remove')
-        write_json(out/'status.json',{'status':'verified','engine':engine,'base_image':BASE,'base_id':base[0]['Id'],'image_id':image[0]['Id'],'scenarios':['E1','E2','E7'],'mount_restrictions_verified':True,'compose_config_validated':True,'compose_runtime_executed':False,'dependency_context_wheels':wheel_count,'dependency_context_verified_hashes':True,'source_without_git':'code_commit=null; developmental; host training provenance preserved'})
+                failed=sys.exc_info()[0] is not None
+                try: remove_job(command,engine,name,role+'-remove')
+                except Exception:
+                    if not failed: raise  # Preserve the primary failure; cleanup has its own log.
+        write_json(out/'status.json',{'status':'verified','engine':engine,'base_image':BASE,'base_id':base[0]['Id'],'image_id':image[0]['Id'],'scenarios':['E1','E2','E7'],'mount_restrictions_verified':True,'compose_config_validated':True,'compose_runtime_executed':False,'dependency_context_wheels':wheel_count,'dependency_context_verified_hashes':True,'build_source':build_source,'source_without_git':'code_commit=null; developmental; host training provenance preserved'})
         print(json.dumps({'status':'verified','engine':engine,'evidence':str(out)})); return 0
     except Exception as e:
-        write_json(out/'status.json',{'status':'blocked','engine':engine,'reason':str(e)}); print(json.dumps({'status':'blocked','evidence':str(out),'reason':str(e)})); return 1
+        write_json(out/'status.json',{'status':'infrastructure_failure','engine':engine,'reason':str(e),'build_source':build_source}); print(json.dumps({'status':'infrastructure_failure','evidence':str(out),'reason':str(e)})); return 1
