@@ -52,3 +52,8 @@ protected ancestors. Повтор с private staging в проектном `.loc
 Same-host extraction и hash verification не равны проверке на другом компьютере.
 Новая venv, свежие test keys и Docker требуют отдельного разрешения. Private key,
 `.venv`, `.env`, caches и личные браузерные/учётные данные в архив не включаются.
+
+Итоговый путь: `/home/lapis/Documents/Universität/Diploma/mlsc-lab-handoff-50304cd-final.tar.gz`.
+Внутренний manifest содержит 205 файлов. Проверены распаковка, все SHA-256,
+полная Git bundle history и отсутствие `private.pem`, `.env`, `.venv`, pyc/cache
+и PEM private-key material. SHA-256 самого архива хранится в соседнем `.sha256`.

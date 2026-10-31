@@ -44,7 +44,14 @@
     "expected_exit_codes": {"E1": 0, "E2": 2, "E7": 2},
     "clean_environment_rebuild": "not_executed_requires_permission_for_new_venv_install_and_test_keys",
     "cross_machine_reproduction": "not_executed",
-    "archive": "pending_final_packaging"
+    "archive": {
+      "status": "verified_same_host_extraction_manifest_and_exclusions",
+      "path": "/home/lapis/Documents/Universität/Diploma/mlsc-lab-handoff-50304cd-final.tar.gz",
+      "manifest_files": 205,
+      "private_key_material_matches": 0,
+      "forbidden_cache_or_secret_paths": 0,
+      "sidecar": "/home/lapis/Documents/Universität/Diploma/mlsc-lab-handoff-50304cd-final.tar.gz.sha256"
+    }
   },
   "container_exact_revision": {
     "status": "not_executed",

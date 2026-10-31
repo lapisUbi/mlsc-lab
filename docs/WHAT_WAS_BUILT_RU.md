@@ -289,6 +289,9 @@ no-new-privileges и network none. Задания завершались по о
 
 Для локального повторения: `./scripts/test`, `./scripts/pilot --formal`, затем
 `./scripts/measure --scenario-log results/raw/FORMAL_RUN/trials.jsonl`.
+Проверенный handoff archive и два разных workflow описаны в
+[HANDOFF_RU.md](HANDOFF_RU.md); карта claims/evidence — в
+[EVIDENCE_MAP_RU.md](EVIDENCE_MAP_RU.md).
 Оставшиеся внешние/authority-зависимые действия перечислены в
 [MANUAL_ACTIONS_RU.md](MANUAL_ACTIONS_RU.md). Ни системные группы/права socket,
 ни настройки безопасности хоста не менялись.
