@@ -86,7 +86,9 @@ flow, но по умолчанию печатает краткий читаем�
 для E1/E2/E7 в C0/C1/C2. Browser endpoints не принимают filesystem paths или
 команды; signing key в процессе отсутствует. Сначала fixtures готовятся отдельной
 командой `live-prepare`, затем UI получает только fixtures, public key, policy и
-request. Полные команды и RT-IoT2022 workflow приведены в
+request. Полные команды, проверяемая загрузка RT-IoT2022, строгие
+allowlist меток и group-separated holdout без пересечения одинаковых
+feature-векторов приведены в
 [Markdown-дополнении](docs/LINUX_LIVE_DEMO_RU.md) и его
 [HTML-версии](docs/LINUX_LIVE_DEMO_RU.html).
 

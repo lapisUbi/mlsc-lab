@@ -38,6 +38,17 @@ def test_live_demo_real_matrix(lab,tmp_path,scenario,mode,outcome,reason,loader)
     assert result['loader_called'] is loader
     assert job['events'][0]['phase']=='admission' and job['events'][-1]['phase']=='admission'
     assert all('at_monotonic_ns' in event for event in job['events'])
+    phases={event['phase']:event for event in job['events'] if event['phase']!='admission'}
+    terminal={name:event for name,event in phases.items() if event['state']!='started'}
+    if scenario=='E2' and mode in ('C1','C2'):
+        assert terminal['signature_integrity']['state']=='rejected'
+        assert terminal['signature_integrity']['reason']=='SIGNATURE_OR_INTEGRITY_INVALID'
+    elif scenario=='E7' and mode=='C2':
+        assert terminal['signature_integrity']['state']=='succeeded'
+        assert terminal['policy']['state']=='rejected'
+        assert terminal['policy']['reason']=='POLICY_DATASET'
+    else:
+        assert all(event['state']=='succeeded' for event in terminal.values())
 
 
 def test_live_demo_refuses_double_start(lab,tmp_path):

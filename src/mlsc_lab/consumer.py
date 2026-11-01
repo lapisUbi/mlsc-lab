@@ -21,10 +21,21 @@ def timing(result,key,event_hook=None):
     emit(event_hook,key,'started')
     try:
         yield
-    finally:
+    except Rejected as exc:
         elapsed=(time.monotonic_ns()-start)/1e9
         result['timings'][key]=elapsed
-        emit(event_hook,key,'finished',seconds=elapsed)
+        emit(event_hook,key,'rejected',seconds=elapsed,reason=str(exc))
+        raise
+    except Exception as exc:
+        elapsed=(time.monotonic_ns()-start)/1e9
+        result['timings'][key]=elapsed
+        reason=str(exc) if isinstance(exc,Infrastructure) else type(exc).__name__
+        emit(event_hook,key,'error',seconds=elapsed,reason=reason)
+        raise
+    else:
+        elapsed=(time.monotonic_ns()-start)/1e9
+        result['timings'][key]=elapsed
+        emit(event_hook,key,'succeeded',seconds=elapsed)
 
 def format_check(staged,request,limits):
     p=staged/'payload'

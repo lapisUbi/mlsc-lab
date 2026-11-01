@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html xmlns="http://www.w3.org/1999/xhtml" lang="ru" xml:lang="ru">
+<html xmlns="http://www.w3.org/1999/xhtml" lang="" xml:lang="">
 <head>
   <meta charset="utf-8" />
   <meta name="generator" content="pandoc" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
-  <title>MLSC Lab — Linux CLI и live-demo</title>
+  <title>MLSC Lab: Linux CLI, live-demo и RT-IoT2022</title>
   <style>
     html {
       color: #1a1a1a;
@@ -235,25 +235,8 @@
 </head>
 <body>
 <header id="title-block-header">
-<h1 class="title">MLSC Lab — Linux CLI и live-demo</h1>
+<h1 class="title">MLSC Lab: Linux CLI, live-demo и RT-IoT2022</h1>
 </header>
-<nav id="TOC" role="doc-toc">
-<ul>
-<li><a href="#дополнение-linux-cli-live-demo-и-rt-iot2022"
-id="toc-дополнение-linux-cli-live-demo-и-rt-iot2022">Дополнение: Linux
-CLI, live-demo и RT-IoT2022</a>
-<ul>
-<li><a href="#фактический-допуск-выпуска"
-id="toc-фактический-допуск-выпуска">1. Фактический допуск
-выпуска</a></li>
-<li><a href="#live-demo" id="toc-live-demo">2. Live-demo</a></li>
-<li><a href="#публичный-dataset" id="toc-публичный-dataset">3. Публичный
-dataset</a></li>
-<li><a href="#границы-результата" id="toc-границы-результата">4. Границы
-результата</a></li>
-</ul></li>
-</ul>
-</nav>
 <h1 id="дополнение-linux-cli-live-demo-и-rt-iot2022">Дополнение: Linux
 CLI, live-demo и RT-IoT2022</h1>
 <p>Дата: 2026-11-01. Это дополнение не заменяет ранее выданное
@@ -330,45 +313,66 @@ class="uri">https://archive.ics.uci.edu/dataset/942/rt-iot2022</a>.
 CICIDS2017 не скачивался, поскольку официальный download требовал
 заполнить форму с персональными данными. Никакого соглашения или
 регистрации за пользователя не выполнялось.</p>
-<div class="sourceCode" id="cb5"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="ex">curl</span> <span class="at">-L</span> <span class="at">--fail</span> <span class="at">--proto</span> <span class="st">&#39;=https&#39;</span> <span class="at">--tlsv1.2</span> <span class="dt">\</span></span>
-<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>  <span class="at">-o</span> data/external/rt-iot2022/rt-iot2022.zip <span class="dt">\</span></span>
-<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>  https://archive.ics.uci.edu/static/public/942/rt-iot2022.zip</span>
+<div class="sourceCode" id="cb5"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="ex">.venv/bin/python</span> <span class="at">-m</span> mlsc_lab cyber-fetch <span class="dt">\</span></span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>  <span class="at">--output</span> data/external/rt-iot2022-v2/rt-iot2022.zip <span class="dt">\</span></span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>  <span class="at">--record</span> data/external/rt-iot2022-v2/acquisition.json</span>
 <span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a><span class="ex">.venv/bin/python</span> <span class="at">-m</span> mlsc_lab cyber-prepare <span class="dt">\</span></span>
-<span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a>  <span class="at">--archive</span> data/external/rt-iot2022/rt-iot2022.zip <span class="dt">\</span></span>
-<span id="cb5-7"><a href="#cb5-7" aria-hidden="true" tabindex="-1"></a>  <span class="at">--output</span> data/external/rt-iot2022/sample-balanced-20000.csv <span class="dt">\</span></span>
-<span id="cb5-8"><a href="#cb5-8" aria-hidden="true" tabindex="-1"></a>  <span class="at">--record</span> data/external/rt-iot2022/dataset-record.json <span class="dt">\</span></span>
-<span id="cb5-9"><a href="#cb5-9" aria-hidden="true" tabindex="-1"></a>  <span class="at">--seed</span> 20261101 <span class="at">--per-class</span> 10000</span></code></pre></div>
+<span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a>  <span class="at">--archive</span> data/external/rt-iot2022-v2/rt-iot2022.zip <span class="dt">\</span></span>
+<span id="cb5-7"><a href="#cb5-7" aria-hidden="true" tabindex="-1"></a>  <span class="at">--acquisition-record</span> data/external/rt-iot2022-v2/acquisition.json <span class="dt">\</span></span>
+<span id="cb5-8"><a href="#cb5-8" aria-hidden="true" tabindex="-1"></a>  <span class="at">--output</span> data/external/rt-iot2022-v2/sample-balanced-20000.csv <span class="dt">\</span></span>
+<span id="cb5-9"><a href="#cb5-9" aria-hidden="true" tabindex="-1"></a>  <span class="at">--record</span> data/external/rt-iot2022-v2/dataset-record.json <span class="dt">\</span></span>
+<span id="cb5-10"><a href="#cb5-10" aria-hidden="true" tabindex="-1"></a>  <span class="at">--seed</span> 20261101 <span class="at">--per-class</span> 10000</span></code></pre></div>
+<p><code>cyber-fetch</code> разрешает только рассмотренный HTTPS-объект
+UCI, ограничивает размер, сверяет ожидаемый SHA-256 и записывает
+фактические времена начала/окончания, конечный URL и доступные
+HTTP-заголовки. Произвольный локальный ZIP можно передать в
+<code>cyber-prepare</code>, но его происхождение будет честно отмечено
+как <code>unverified_local_input</code>: ссылка, DOI и лицензия остаются
+библиографической ссылкой на dataset, а не доказательством происхождения
+файла.</p>
 <p><code>cyber-prepare</code> не извлекает произвольные пути: разрешён
 ровно один member <code>RT_IOT2022</code>, запрещены symlink/лишние
 members, архив &gt;5 MiB, member &gt;64 MiB и compression ratio &gt;20.
 CSV читается как данные, не исполняется. Выбраны 10 числовых
 flow-признаков; <code>Attack_type</code> превращается в
-normal=0/attack=1. NaN, infinity, нечисловые и отсутствующие значения
-приводят к строгому отказу. Используется per-class reservoir sample с
-фиксированным seed и последующей детерминированной перестановкой.</p>
+normal=0/attack=1 только по явным allowlist известных normal- и
+attack-меток. Пустые, неизвестные и отсутствующие метки, NaN, infinity и
+нечисловые значения приводят к строгому отказу. Используется per-class
+reservoir sample с фиксированным seed и последующей детерминированной
+перестановкой.</p>
 <div class="sourceCode" id="cb6"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="ex">.venv/bin/python</span> <span class="at">-m</span> mlsc_lab cyber-train <span class="at">--algorithm</span> logistic_regression <span class="dt">\</span></span>
-<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>  <span class="at">--data</span> data/external/rt-iot2022/sample-balanced-20000.csv <span class="dt">\</span></span>
-<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a>  <span class="at">--dataset-record</span> data/external/rt-iot2022/dataset-record.json <span class="dt">\</span></span>
-<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a>  <span class="at">--output</span> build/rt-iot2022-logistic</span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>  <span class="at">--data</span> data/external/rt-iot2022-v2/sample-balanced-20000.csv <span class="dt">\</span></span>
+<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a>  <span class="at">--dataset-record</span> data/external/rt-iot2022-v2/dataset-record.json <span class="dt">\</span></span>
+<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a>  <span class="at">--output</span> build/rt-iot2022-group-COMMIT/logistic</span>
 <span id="cb6-5"><a href="#cb6-5" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb6-6"><a href="#cb6-6" aria-hidden="true" tabindex="-1"></a><span class="ex">.venv/bin/python</span> <span class="at">-m</span> mlsc_lab cyber-train <span class="at">--algorithm</span> mlp_classifier <span class="dt">\</span></span>
-<span id="cb6-7"><a href="#cb6-7" aria-hidden="true" tabindex="-1"></a>  <span class="at">--data</span> data/external/rt-iot2022/sample-balanced-20000.csv <span class="dt">\</span></span>
-<span id="cb6-8"><a href="#cb6-8" aria-hidden="true" tabindex="-1"></a>  <span class="at">--dataset-record</span> data/external/rt-iot2022/dataset-record.json <span class="dt">\</span></span>
-<span id="cb6-9"><a href="#cb6-9" aria-hidden="true" tabindex="-1"></a>  <span class="at">--output</span> build/rt-iot2022-mlp</span></code></pre></div>
-<p>Split 75/25 стратифицирован и детерминирован.
-<code>StandardScaler.fit()</code> вызывается только внутри Pipeline на
-train; test не участвует в fit. Quality metrics находятся в
-<code>training-record.json</code> и отделены от security admission
-timings. Поддерживаются только <code>LogisticRegression</code> и
-<code>MLPClassifier</code>; MLP использует явно просмотренный skops type
-<code>AdamOptimizer</code>. Остальные неизвестные типы отклоняются.</p>
+<span id="cb6-7"><a href="#cb6-7" aria-hidden="true" tabindex="-1"></a>  <span class="at">--data</span> data/external/rt-iot2022-v2/sample-balanced-20000.csv <span class="dt">\</span></span>
+<span id="cb6-8"><a href="#cb6-8" aria-hidden="true" tabindex="-1"></a>  <span class="at">--dataset-record</span> data/external/rt-iot2022-v2/dataset-record.json <span class="dt">\</span></span>
+<span id="cb6-9"><a href="#cb6-9" aria-hidden="true" tabindex="-1"></a>  <span class="at">--output</span> build/rt-iot2022-group-COMMIT/mlp</span></code></pre></div>
+<p>Новый split детерминированно разделяет группы по точному
+10-признаковому вектору: одинаковый вектор не может попасть одновременно
+в train и test. Группы с противоречащими друг другу метками целиком
+исключаются и считаются в provenance. Фактические размеры train/test,
+число групп, seed и нулевое пересечение записываются в
+<code>training-record.json</code>. <code>StandardScaler.fit()</code>
+вызывается только внутри Pipeline на train; test не участвует в fit.
+Quality metrics отделены от security admission timings. Старый
+random-row эксперимент сохранён как исторический baseline; его метрики
+нельзя считать независимой проверкой, поскольку в test были векторы,
+совпадающие с train. Поддерживаются только
+<code>LogisticRegression</code> и <code>MLPClassifier</code>; MLP
+использует явно просмотренный skops type <code>AdamOptimizer</code>.
+Остальные неизвестные типы отклоняются.</p>
 <h2 id="границы-результата">4. Границы результата</h2>
 <p>Gate доказывает целостность, подпись и совпадение разрешённых
 provenance claims, но не доказывает отсутствие backdoor или data
 poisoning. E11 остаётся явным ограничением: доверенный builder способен
 подписать вредоносную модель и разрешённые claims. RT-IoT2022 —
 исследовательский IoT dataset, а не production network capture; его
-holdout-метрики не являются оценкой production detection rate.</p>
+holdout-метрики не являются оценкой production detection rate. Даже
+новый group split проверяет только отсутствие точных повторов векторов:
+он не доказывает обобщение между устройствами, сессиями, временными
+периодами или сетями.</p>
 </body>
 </html>

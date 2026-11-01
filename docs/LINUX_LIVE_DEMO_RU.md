@@ -91,40 +91,55 @@ CICIDS2017 не скачивался, поскольку официальный 
 выполнялось.
 
 ```sh
-curl -L --fail --proto '=https' --tlsv1.2 \
-  -o data/external/rt-iot2022/rt-iot2022.zip \
-  https://archive.ics.uci.edu/static/public/942/rt-iot2022.zip
+.venv/bin/python -m mlsc_lab cyber-fetch \
+  --output data/external/rt-iot2022-v2/rt-iot2022.zip \
+  --record data/external/rt-iot2022-v2/acquisition.json
 
 .venv/bin/python -m mlsc_lab cyber-prepare \
-  --archive data/external/rt-iot2022/rt-iot2022.zip \
-  --output data/external/rt-iot2022/sample-balanced-20000.csv \
-  --record data/external/rt-iot2022/dataset-record.json \
+  --archive data/external/rt-iot2022-v2/rt-iot2022.zip \
+  --acquisition-record data/external/rt-iot2022-v2/acquisition.json \
+  --output data/external/rt-iot2022-v2/sample-balanced-20000.csv \
+  --record data/external/rt-iot2022-v2/dataset-record.json \
   --seed 20261101 --per-class 10000
 ```
+
+`cyber-fetch` разрешает только рассмотренный HTTPS-объект UCI, ограничивает размер,
+сверяет ожидаемый SHA-256 и записывает фактические времена начала/окончания,
+конечный URL и доступные HTTP-заголовки. Произвольный локальный ZIP можно передать
+в `cyber-prepare`, но его происхождение будет честно отмечено как
+`unverified_local_input`: ссылка, DOI и лицензия остаются библиографической ссылкой
+на dataset, а не доказательством происхождения файла.
 
 `cyber-prepare` не извлекает произвольные пути: разрешён ровно один member
 `RT_IOT2022`, запрещены symlink/лишние members, архив >5 MiB, member >64 MiB и
 compression ratio >20. CSV читается как данные, не исполняется. Выбраны 10 числовых
-flow-признаков; `Attack_type` превращается в normal=0/attack=1. NaN, infinity,
-нечисловые и отсутствующие значения приводят к строгому отказу. Используется
+flow-признаков; `Attack_type` превращается в normal=0/attack=1 только по явным
+allowlist известных normal- и attack-меток. Пустые, неизвестные и отсутствующие
+метки, NaN, infinity и нечисловые значения приводят к строгому отказу. Используется
 per-class reservoir sample с фиксированным seed и последующей детерминированной
 перестановкой.
 
 ```sh
 .venv/bin/python -m mlsc_lab cyber-train --algorithm logistic_regression \
-  --data data/external/rt-iot2022/sample-balanced-20000.csv \
-  --dataset-record data/external/rt-iot2022/dataset-record.json \
-  --output build/rt-iot2022-logistic
+  --data data/external/rt-iot2022-v2/sample-balanced-20000.csv \
+  --dataset-record data/external/rt-iot2022-v2/dataset-record.json \
+  --output build/rt-iot2022-group-COMMIT/logistic
 
 .venv/bin/python -m mlsc_lab cyber-train --algorithm mlp_classifier \
-  --data data/external/rt-iot2022/sample-balanced-20000.csv \
-  --dataset-record data/external/rt-iot2022/dataset-record.json \
-  --output build/rt-iot2022-mlp
+  --data data/external/rt-iot2022-v2/sample-balanced-20000.csv \
+  --dataset-record data/external/rt-iot2022-v2/dataset-record.json \
+  --output build/rt-iot2022-group-COMMIT/mlp
 ```
 
-Split 75/25 стратифицирован и детерминирован. `StandardScaler.fit()` вызывается
-только внутри Pipeline на train; test не участвует в fit. Quality metrics находятся
-в `training-record.json` и отделены от security admission timings. Поддерживаются
+Новый split детерминированно разделяет группы по точному 10-признаковому вектору:
+одинаковый вектор не может попасть одновременно в train и test. Группы с
+противоречащими друг другу метками целиком исключаются и считаются в provenance.
+Фактические размеры train/test, число групп, seed и нулевое пересечение записываются
+в `training-record.json`. `StandardScaler.fit()` вызывается только внутри Pipeline
+на train; test не участвует в fit. Quality metrics отделены от security admission
+timings. Старый random-row эксперимент сохранён как исторический baseline; его
+метрики нельзя считать независимой проверкой, поскольку в test были векторы,
+совпадающие с train. Поддерживаются
 только `LogisticRegression` и `MLPClassifier`; MLP использует явно просмотренный
 skops type `AdamOptimizer`. Остальные неизвестные типы отклоняются.
 
@@ -134,4 +149,6 @@ Gate доказывает целостность, подпись и совпад
 но не доказывает отсутствие backdoor или data poisoning. E11 остаётся явным
 ограничением: доверенный builder способен подписать вредоносную модель и разрешённые
 claims. RT-IoT2022 — исследовательский IoT dataset, а не production network capture;
-его holdout-метрики не являются оценкой production detection rate.
+его holdout-метрики не являются оценкой production detection rate. Даже новый
+group split проверяет только отсутствие точных повторов векторов: он не доказывает
+обобщение между устройствами, сессиями, временными периодами или сетями.

@@ -22,7 +22,8 @@ def main(argv=None):
     p=sub.add_parser('fixtures'); p.add_argument('--output',type=Path)
     p=sub.add_parser('experiment'); p.add_argument('--output',type=Path); p.add_argument('--repetitions',type=int,default=1); p.add_argument('--formal',action='store_true')
     p=sub.add_parser('report'); p.add_argument('--log',type=Path,required=True); p.add_argument('--output',type=Path)
-    p=sub.add_parser('cyber-prepare'); p.add_argument('--archive',type=Path,required=True); p.add_argument('--output',type=Path,required=True); p.add_argument('--record',type=Path,required=True); p.add_argument('--seed',type=int,default=20261101); p.add_argument('--per-class',type=int,default=10000)
+    p=sub.add_parser('cyber-fetch'); p.add_argument('--output',type=Path,required=True); p.add_argument('--record',type=Path,required=True)
+    p=sub.add_parser('cyber-prepare'); p.add_argument('--archive',type=Path,required=True); p.add_argument('--acquisition-record',type=Path); p.add_argument('--output',type=Path,required=True); p.add_argument('--record',type=Path,required=True); p.add_argument('--seed',type=int,default=20261101); p.add_argument('--per-class',type=int,default=10000)
     p=sub.add_parser('cyber-train'); p.add_argument('--data',type=Path,required=True); p.add_argument('--dataset-record',type=Path,required=True); p.add_argument('--output',type=Path,required=True); p.add_argument('--algorithm',choices=['logistic_regression','mlp_classifier'],required=True); p.add_argument('--model-id'); p.add_argument('--release-id')
     p=sub.add_parser('live-prepare'); p.add_argument('--training',type=Path,required=True); p.add_argument('--alternate-training',type=Path,required=True); p.add_argument('--private-key',type=Path,required=True); p.add_argument('--public-key',type=Path,required=True); p.add_argument('--output',type=Path,required=True)
     args=parser.parse_args(argv)
@@ -64,9 +65,12 @@ def main(argv=None):
             if not 1<=args.repetitions<=100: raise Infrastructure('REPETITIONS_OUT_OF_RANGE')
             result=experiment(args.repetitions,args.output,args.formal)
             print(json.dumps(result,allow_nan=False)); return 0 if result['matched']==result['trials'] and result['infrastructure_failures']==0 else 1
+        elif args.command=='cyber-fetch':
+            from .cyber_dataset import fetch_official
+            result={'acquisition':fetch_official(args.output,args.record),'archive':str(args.output),'record':str(args.record)}
         elif args.command=='cyber-prepare':
             from .cyber_dataset import prepare_sample
-            result={'dataset':prepare_sample(args.archive,args.output,args.record,args.seed,args.per_class),'sample':str(args.output),'record':str(args.record)}
+            result={'dataset':prepare_sample(args.archive,args.output,args.record,args.seed,args.per_class,args.acquisition_record),'sample':str(args.output),'record':str(args.record)}
         elif args.command=='cyber-train':
             from .cyber_dataset import train_sample
             result={'training':str(train_sample(args.data,args.dataset_record,args.output,args.algorithm,args.model_id,args.release_id))}

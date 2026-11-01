@@ -5,7 +5,7 @@
   "properties": {
     "schema_version": {
       "type": "integer",
-      "enum": [1, 2, 3]
+      "enum": [1, 2, 3, 4]
     },
     "model_id": {
       "type": "string",
@@ -166,6 +166,41 @@
       },
       "required": ["dataset", "dataset_record_sha256", "source_archive_sha256", "sample_seed", "sample_rows", "split_seed", "test_size", "features", "target"]
     },
+    "group_data_config": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "dataset": {"const": "RT-IoT2022"},
+        "dataset_record_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "source_archive_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "archive_origin_status": {"enum": ["verified_official_download", "unverified_local_input"]},
+        "sample_seed": {"type": "integer", "minimum": 0},
+        "split": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "method": {"const": "group_shuffle_split"},
+            "group_key": {"const": "exact 10-feature vector"},
+            "split_seed": {"type": "integer", "minimum": 0},
+            "requested_test_size": {"type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1},
+            "sample_rows_before_conflict_filter": {"type": "integer", "minimum": 200, "maximum": 40000},
+            "sample_rows_after_conflict_filter": {"type": "integer", "minimum": 200, "maximum": 40000},
+            "unique_feature_groups_before_filter": {"type": "integer", "minimum": 1, "maximum": 40000},
+            "conflicting_groups_removed": {"type": "integer", "minimum": 0, "maximum": 40000},
+            "conflicting_rows_removed": {"type": "integer", "minimum": 0, "maximum": 40000},
+            "train_rows": {"type": "integer", "minimum": 1, "maximum": 40000},
+            "test_rows": {"type": "integer", "minimum": 1, "maximum": 40000},
+            "train_groups": {"type": "integer", "minimum": 1, "maximum": 40000},
+            "test_groups": {"type": "integer", "minimum": 1, "maximum": 40000},
+            "group_overlap_count": {"type": "integer", "const": 0}
+          },
+          "required": ["method", "group_key", "split_seed", "requested_test_size", "sample_rows_before_conflict_filter", "sample_rows_after_conflict_filter", "unique_feature_groups_before_filter", "conflicting_groups_removed", "conflicting_rows_removed", "train_rows", "test_rows", "train_groups", "test_groups", "group_overlap_count"]
+        },
+        "features": {"type": "array", "minItems": 10, "maxItems": 10, "uniqueItems": true, "items": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_.]{0,63}$"}},
+        "target": {"type": "string", "minLength": 1, "maxLength": 256}
+      },
+      "required": ["dataset", "dataset_record_sha256", "source_archive_sha256", "archive_origin_status", "sample_seed", "split", "features", "target"]
+    },
     "model_spec": {
       "type": "object",
       "additionalProperties": false,
@@ -245,6 +280,13 @@
       "then": {
         "required": ["external_data_config", "model_spec"],
         "not": {"anyOf": [{"required": ["training_config"]}, {"required": ["data_config"]}]}
+      }
+    },
+    {
+      "if": {"properties": {"schema_version": {"const": 4}}},
+      "then": {
+        "required": ["group_data_config", "model_spec"],
+        "not": {"anyOf": [{"required": ["training_config"]}, {"required": ["data_config"]}, {"required": ["external_data_config"]}]}
       }
     }
   ]
