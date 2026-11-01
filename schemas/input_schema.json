@@ -11,7 +11,7 @@
       "type": "array",
       "items": {
         "type": "string",
-        "pattern": "^f[0-9]+$"
+        "pattern": "^[A-Za-z][A-Za-z0-9_.]{0,63}$"
       },
       "minItems": 10,
       "maxItems": 10,

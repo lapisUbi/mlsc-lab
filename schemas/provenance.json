@@ -5,7 +5,7 @@
   "properties": {
     "schema_version": {
       "type": "integer",
-      "enum": [1, 2]
+      "enum": [1, 2, 3]
     },
     "model_id": {
       "type": "string",
@@ -150,6 +150,22 @@
       },
       "required": ["schema_version", "rows", "features", "data_seed", "split_seed", "model_seed", "test_size"]
     },
+    "external_data_config": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "dataset": {"const": "RT-IoT2022"},
+        "dataset_record_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "source_archive_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "sample_seed": {"type": "integer", "minimum": 0},
+        "sample_rows": {"type": "integer", "minimum": 200, "maximum": 40000},
+        "split_seed": {"type": "integer", "minimum": 0},
+        "test_size": {"type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1},
+        "features": {"type": "array", "minItems": 10, "maxItems": 10, "uniqueItems": true, "items": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_.]{0,63}$"}},
+        "target": {"type": "string", "minLength": 1, "maxLength": 256}
+      },
+      "required": ["dataset", "dataset_record_sha256", "source_archive_sha256", "sample_seed", "sample_rows", "split_seed", "test_size", "features", "target"]
+    },
     "model_spec": {
       "type": "object",
       "additionalProperties": false,
@@ -222,6 +238,13 @@
       "then": {
         "required": ["data_config", "model_spec"],
         "not": {"required": ["training_config"]}
+      }
+    },
+    {
+      "if": {"properties": {"schema_version": {"const": 3}}},
+      "then": {
+        "required": ["external_data_config", "model_spec"],
+        "not": {"anyOf": [{"required": ["training_config"]}, {"required": ["data_config"]}]}
       }
     }
   ]

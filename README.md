@@ -68,6 +68,27 @@ in-process и fresh-process время, median/p95/spread и legitimate policy u
 failure. Проверять нужно и exit code, и JSON по `schemas/result.json`. C2 является
 режимом по умолчанию. Для исследований: `--mode C0 --research` или `--mode C1 --research`.
 
+Операторская Linux-команда `admit` выполняет тот же единый staging → gate → load
+flow, но по умолчанию печатает краткий читаемый итог. `--format json` возвращает
+машинный результат; exit codes те же. Ключ, policy и request передаются отдельно
+от release bundle:
+
+```sh
+.venv/bin/python -m mlsc_lab admit \
+  --release artifacts/RELEASE \
+  --public-key trust/public.pem \
+  --policy policy/generated/RUN/current.json \
+  --request configs/request.json
+```
+
+`python -m mlsc_lab.live_demo` запускает loopback-only интерфейс реального gate.
+Он показывает фактические события staging, формата, подписи, policy и загрузчика
+для E1/E2/E7 в C0/C1/C2. Browser endpoints не принимают filesystem paths или
+команды; signing key в процессе отсутствует. Сначала fixtures готовятся отдельной
+командой `live-prepare`, затем UI получает только fixtures, public key, policy и
+request. Полные команды и RT-IoT2022 workflow приведены в
+[docs/LINUX_LIVE_DEMO_RU.md](docs/LINUX_LIVE_DEMO_RU.md).
+
 Контейнерный runner последовательно завершает signer → mutation → consumer,
 проверяет exit status и фактические mounts через inspect. Сначала пробует доступный
 Docker, затем существующий rootless Podman; права хоста не меняет. Выполняет E1/E2/E7.

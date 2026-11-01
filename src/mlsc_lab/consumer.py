@@ -11,11 +11,20 @@ from .common import ROOT, TRUSTED_TYPES, Rejected, Infrastructure, canonical, sh
 from .crypto import backend
 from .staging import stage
 
+def emit(event_hook, phase, state, **details):
+    if event_hook is not None:
+        event_hook({'phase':phase,'state':state,**details})
+
 @contextmanager
-def timing(result,key):
+def timing(result,key,event_hook=None):
     start=time.monotonic_ns()
-    try: yield
-    finally: result['timings'][key]=(time.monotonic_ns()-start)/1e9
+    emit(event_hook,key,'started')
+    try:
+        yield
+    finally:
+        elapsed=(time.monotonic_ns()-start)/1e9
+        result['timings'][key]=elapsed
+        emit(event_hook,key,'finished',seconds=elapsed)
 
 def format_check(staged,request,limits):
     p=staged/'payload'
@@ -74,8 +83,9 @@ def new_result(mode='C2',verify_only=False):
     result={'schema_version':1,'operation':'verify' if verify_only else 'run','mode':mode,'outcome':'infrastructure_failure','exit_code':1,'reason':'UNINITIALIZED','loader_called':False,'predictions':None,'probabilities':None,'source':src,'release_sha256':None,'config_sha256':sha(b''),'sizes':{},'timings':{k:None for k in ['staging','signature_integrity','policy','format_input','load_inference','total']},'environment':environment(),'training_source':None,'developmental':True,'staged_path':None}
     return result
 
-def consume(release,public,policy_path,request,staging_root,mode='C2',research=False,verify_only=False,after_stage=None,limits_override=None):
+def consume(release,public,policy_path,request,staging_root,mode='C2',research=False,verify_only=False,after_stage=None,limits_override=None,event_hook=None):
     start=time.monotonic_ns(); result=new_result(mode,verify_only); src=result['source']
+    emit(event_hook,'admission','started',mode=mode,operation=result['operation'])
     try:
         if mode not in ('C0','C1','C2'): raise Infrastructure('INVALID_MODE')
         if (mode!='C2' or after_stage is not None) and not research: raise Infrastructure('RESEARCH_FLAG_REQUIRED')
@@ -84,20 +94,20 @@ def consume(release,public,policy_path,request,staging_root,mode='C2',research=F
             policy=read_json(policy_path,'policy') if mode=='C2' else None
             result['config_sha256']=sha(canonical({'mode':mode,'limits':limits,'policy':policy,'request_sha256':digest(request),'public_sha256':digest(public) if mode!='C0' else None}))
         except Rejected as e: raise Infrastructure('INVALID_CONSUMER_CONFIGURATION') from e
-        with timing(result,'staging'):
+        with timing(result,'staging',event_hook):
             staged,sizes,release_digest=stage(release,staging_root,limits)
             result.update(sizes=sizes,release_sha256=release_digest,staged_path=str(staged))
         if after_stage is not None: after_stage()
         # No code below accesses release/source storage.
-        with timing(result,'format_input'):
+        with timing(result,'format_input',event_hook):
             prov,X=format_check(staged,request,limits)
             result['training_source']=prov['source']; result['developmental']=src['developmental'] or prov['source']['developmental']
         if mode!='C0':
-            with timing(result,'signature_integrity'): backend('verify',staged,public,limits['backend_timeout_seconds'])
+            with timing(result,'signature_integrity',event_hook): backend('verify',staged,public,limits['backend_timeout_seconds'])
         if mode=='C2':
-            with timing(result,'policy'): check_policy(staged,prov,policy)
+            with timing(result,'policy',event_hook): check_policy(staged,prov,policy)
         if not verify_only:
-            with timing(result,'load_inference'):
+            with timing(result,'load_inference',event_hook):
                 result['loader_called']=True  # Instrument the actual deserialization boundary.
                 model=sio.load(staged/'payload/model.skops',trusted=list(TRUSTED_TYPES))
                 result['predictions']=model.predict(X).astype(int).tolist()
@@ -110,4 +120,5 @@ def consume(release,public,policy_path,request,staging_root,mode='C2',research=F
         result.update(outcome='infrastructure_failure',exit_code=1,reason='RUNTIME_'+type(e).__name__)
     result['timings']['total']=(time.monotonic_ns()-start)/1e9
     validate(result,'result')
+    emit(event_hook,'admission','finished',outcome=result['outcome'],reason=result['reason'],loader_called=result['loader_called'],exit_code=result['exit_code'],seconds=result['timings']['total'])
     return result

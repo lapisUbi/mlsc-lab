@@ -14,8 +14,10 @@ from jsonschema import Draft202012Validator
 
 ROOT = Path(os.environ.get('MLSC_ROOT', Path(__file__).resolve().parents[2]))
 PAYLOAD = frozenset({'model.skops', 'input_schema.json', 'provenance.json', 'requirements.lock'})
-# Reviewed Pipeline/StandardScaler/LogisticRegression need no extra skops types.
-TRUSTED_TYPES: tuple[str, ...] = ()
+# Pipeline/StandardScaler/LogisticRegression need no extra skops types.  The one
+# explicit addition is the sklearn optimizer state stored by MLPClassifier;
+# unknown types are still rejected rather than copied into this allowlist.
+TRUSTED_TYPES: tuple[str, ...] = ('sklearn.neural_network._stochastic_optimizers.AdamOptimizer',)
 
 class Rejected(Exception):
     pass

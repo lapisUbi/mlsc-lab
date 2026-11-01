@@ -9,7 +9,15 @@ from sklearn.model_selection import train_test_split
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 from sklearn.linear_model import LogisticRegression
+from sklearn.neural_network import MLPClassifier
 from .common import ROOT, TRUSTED_TYPES, Infrastructure, read_json, write_json, digest, sha, source_state, unique_id, validate
+
+def classifier_for(algorithm,config):
+    if algorithm=='logistic_regression':
+        return LogisticRegression(C=config['C'],max_iter=config['max_iter'],random_state=config['model_seed']),{'family':'logistic_regression','hidden_layer_sizes':[],'solver':'lbfgs','max_iter':config['max_iter'],'C':config['C']}
+    if algorithm=='mlp_classifier':
+        return MLPClassifier(hidden_layer_sizes=(32,16),solver='adam',max_iter=config['max_iter'],random_state=config['model_seed'],early_stopping=True),{'family':'mlp_classifier','hidden_layer_sizes':[32,16],'solver':'adam','max_iter':config['max_iter'],'C':None}
+    raise Infrastructure('UNSUPPORTED_ALGORITHM')
 
 def data(path,config):
     path=Path(path); path.parent.mkdir(parents=True,exist_ok=True)
@@ -21,13 +29,14 @@ def data(path,config):
     else: path.write_bytes(raw)
     return {'path':str(path),'dataset_sha256':sha(raw),'rows':len(y)}
 
-def train(snapshot,config,output,model_id='synthetic-binary',release_id=None):
+def train(snapshot,config,output,model_id='synthetic-binary',release_id=None,algorithm='logistic_regression'):
     config=validate(config,'training'); output=Path(output); output.mkdir(parents=True,exist_ok=False)
     before=source_state(); raw=Path(snapshot).read_bytes()
     table=np.loadtxt(io.BytesIO(raw),delimiter=',',skiprows=1)
     if table.shape!=(config['rows'],11) or not np.isfinite(table).all() or set(table[:,-1])!={0,1}: raise Infrastructure('INVALID_TRAINING_DATA')
     Xtrain,Xtest,ytrain,ytest=train_test_split(table[:,:-1],table[:,-1].astype(int),test_size=config['test_size'],random_state=config['split_seed'],stratify=table[:,-1])
-    model=Pipeline([('scaler',StandardScaler()),('classifier',LogisticRegression(C=config['C'],max_iter=config['max_iter'],random_state=config['model_seed']))])
+    classifier,model_spec=classifier_for(algorithm,config)
+    model=Pipeline([('scaler',StandardScaler()),('classifier',classifier)])
     model.fit(Xtrain,ytrain)
     schema={'schema_version':1,'features':[f'f{i}' for i in range(10)],'dtype':'float64','n_features':10}
     write_json(output/'input_schema.json',validate(schema,'input_schema'))
@@ -42,7 +51,6 @@ def train(snapshot,config,output,model_id='synthetic-binary',release_id=None):
     after=source_state()
     if before!=after: raise Infrastructure('SOURCE_CHANGED_DURING_TRAINING')
     outputs={name:digest(output/name) for name in ['model.skops','input_schema.json','requirements.lock']}
-    model_spec={'family':'logistic_regression','hidden_layer_sizes':[],'solver':'lbfgs','max_iter':config['max_iter'],'C':config['C']}
     data_config={k:config[k] for k in ('schema_version','rows','features','data_seed','split_seed','model_seed','test_size')}
     provenance={'schema_version':2,'model_id':model_id,'release_id':release_id or unique_id('release'),'code_commit':before['code_commit'],'source':before,'dataset_sha256':sha(raw),'lock_sha256':outputs['requirements.lock'],'data_config':data_config,'model_spec':model_spec,'builder_id':'local-trusted-builder-v1','run_id':unique_id('training'),'outputs':outputs}
     write_json(output/'provenance.json',validate(provenance,'provenance'))
