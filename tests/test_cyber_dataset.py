@@ -42,6 +42,60 @@ def test_dataset_does_not_claim_official_origin_from_arbitrary_record(tmp_path):
         prepare_sample(source,tmp_path/'sample.csv',tmp_path/'record.json',per_class=100,acquisition_record=claimed)
 
 
+def acquisition_claim(source,expected,**overrides):
+    claim={'schema_version':1,'status':'verified_official_download','source_url':cyber_dataset.SOURCE_URL,
+           'final_url':cyber_dataset.SOURCE_URL,'download_started_utc':'2026-11-01T20:00:00+00:00',
+           'download_completed_utc':'2026-11-01T20:00:01+00:00','expected_sha256':expected,
+           'observed_sha256':digest(source),'bytes':source.stat().st_size,'http_response_headers':{}}
+    claim.update(overrides); return claim
+
+
+def test_dataset_rejects_fully_populated_claim_for_nonofficial_bytes(tmp_path):
+    source=tmp_path/'synthetic.zip'; archive(source); claimed=tmp_path/'acquisition.json'
+    write_json(claimed,acquisition_claim(source,cyber_dataset.OFFICIAL_ARCHIVE_SHA256))
+    with pytest.raises(Infrastructure,match='DATASET_ACQUISITION_RECORD_MISMATCH'):
+        prepare_sample(source,tmp_path/'sample.csv',tmp_path/'record.json',per_class=100,acquisition_record=claimed)
+
+
+@pytest.mark.parametrize(('field','value'),[
+    ('download_started_utc',None),('download_completed_utc',None),
+    ('download_started_utc',''),('download_completed_utc','2026-11-01T20:00:01'),
+    ('download_completed_utc','2026-11-01T19:59:59+00:00'),
+])
+def test_dataset_rejects_missing_invalid_or_unordered_acquisition_times(monkeypatch,tmp_path,field,value):
+    source=tmp_path/'source.zip'; archive(source); official=digest(source)
+    monkeypatch.setattr(cyber_dataset,'OFFICIAL_ARCHIVE_SHA256',official)
+    claimed=tmp_path/'acquisition.json'; write_json(claimed,acquisition_claim(source,official,**{field:value}))
+    with pytest.raises(Infrastructure,match='DATASET_ACQUISITION_RECORD_MISMATCH'):
+        prepare_sample(source,tmp_path/'sample.csv',tmp_path/'record.json',per_class=100,acquisition_record=claimed)
+
+
+def test_dataset_rejects_missing_acquisition_time(monkeypatch,tmp_path):
+    source=tmp_path/'source.zip'; archive(source); official=digest(source)
+    monkeypatch.setattr(cyber_dataset,'OFFICIAL_ARCHIVE_SHA256',official)
+    claim=acquisition_claim(source,official); claim.pop('download_started_utc')
+    claimed=tmp_path/'acquisition.json'; write_json(claimed,claim)
+    with pytest.raises(Infrastructure,match='DATASET_ACQUISITION_RECORD_MISMATCH'):
+        prepare_sample(source,tmp_path/'sample.csv',tmp_path/'record.json',per_class=100,acquisition_record=claimed)
+
+
+def test_dataset_rejects_nonofficial_final_url(monkeypatch,tmp_path):
+    source=tmp_path/'source.zip'; archive(source); official=digest(source)
+    monkeypatch.setattr(cyber_dataset,'OFFICIAL_ARCHIVE_SHA256',official)
+    claimed=tmp_path/'acquisition.json'; write_json(claimed,acquisition_claim(source,official,final_url='https://example.test/archive.zip'))
+    with pytest.raises(Infrastructure,match='DATASET_ACQUISITION_RECORD_MISMATCH'):
+        prepare_sample(source,tmp_path/'sample.csv',tmp_path/'record.json',per_class=100,acquisition_record=claimed)
+
+
+def test_dataset_accepts_complete_consistent_official_evidence(monkeypatch,tmp_path):
+    source=tmp_path/'source.zip'; archive(source); official=digest(source)
+    monkeypatch.setattr(cyber_dataset,'OFFICIAL_ARCHIVE_SHA256',official)
+    claimed=tmp_path/'acquisition.json'; write_json(claimed,acquisition_claim(source,official))
+    metadata=prepare_sample(source,tmp_path/'sample.csv',tmp_path/'record.json',per_class=100,acquisition_record=claimed)
+    assert metadata['acquisition']['status']=='verified_official_download'
+    assert metadata['acquisition']['final_url']==cyber_dataset.SOURCE_URL
+
+
 class FakeResponse:
     def __init__(self,payload,url='https://archive.ics.uci.edu/static/public/942/rt-iot2022.zip'):
         self.payload=io.BytesIO(payload); self.url=url

@@ -34,6 +34,13 @@ NORMAL_LABELS=frozenset({'Thing_Speak','MQTT_Publish','Wipro_bulb'})
 ATTACK_LABELS=frozenset({'ARP_poisioning','DDOS_Slowloris','DOS_SYN_Hping','Metasploit_Brute_Force_SSH','NMAP_FIN_SCAN','NMAP_OS_DETECTION','NMAP_TCP_scan','NMAP_UDP_SCAN','NMAP_XMAS_TREE_SCAN'})
 OFFICIAL_ARCHIVE_SHA256='bcaa24d62abbb1215be576d5cf9c02dfcb0bb7c4c2f5a00e03055afaa1ed109e'
 
+def _utc_timestamp(value):
+    if not isinstance(value,str) or not value.strip(): raise Infrastructure('DATASET_ACQUISITION_RECORD_MISMATCH')
+    try: parsed=datetime.fromisoformat(value)
+    except ValueError: raise Infrastructure('DATASET_ACQUISITION_RECORD_MISMATCH')
+    if parsed.tzinfo is None or parsed.utcoffset()!=timezone.utc.utcoffset(parsed): raise Infrastructure('DATASET_ACQUISITION_RECORD_MISMATCH')
+    return parsed
+
 def fetch_official(output,record):
     """Download the one reviewed HTTPS object and retain acquisition evidence."""
     output=Path(output); record=Path(record); output.parent.mkdir(parents=True,exist_ok=True); record.parent.mkdir(parents=True,exist_ok=True)
@@ -49,7 +56,7 @@ def fetch_official(output,record):
                 if size>5*1024*1024: raise Infrastructure('DATASET_ARCHIVE_TOO_LARGE')
                 target.write(chunk)
             final_url=response.geturl()
-            if not final_url.startswith('https://archive.ics.uci.edu/'):
+            if final_url!=SOURCE_URL:
                 raise Infrastructure('OFFICIAL_DATASET_UNSAFE_REDIRECT')
             headers={k:response.headers.get(k) for k in ('ETag','Last-Modified','Content-Length') if response.headers.get(k) is not None}
     except Exception:
@@ -72,9 +79,12 @@ def prepare_sample(archive,output,record,seed=20261101,per_class=10000,acquisiti
     acquisition={'status':'unverified_local_input','record_sha256':None}
     if acquisition_record is not None:
         acquisition_record=Path(acquisition_record); observed=json.loads(acquisition_record.read_text())
-        required={'schema_version':1,'status':'verified_official_download','source_url':SOURCE_URL,'expected_sha256':OFFICIAL_ARCHIVE_SHA256,'observed_sha256':archive_sha,'bytes':archive.stat().st_size}
+        required={'schema_version':1,'status':'verified_official_download','source_url':SOURCE_URL,'final_url':SOURCE_URL,'expected_sha256':OFFICIAL_ARCHIVE_SHA256,'observed_sha256':OFFICIAL_ARCHIVE_SHA256,'bytes':archive.stat().st_size}
         if any(observed.get(k)!=v for k,v in required.items()): raise Infrastructure('DATASET_ACQUISITION_RECORD_MISMATCH')
-        acquisition={'status':'verified_official_download','record_sha256':digest(acquisition_record),'source_url':observed['source_url'],'download_started_utc':observed.get('download_started_utc'),'download_completed_utc':observed.get('download_completed_utc')}
+        if archive_sha!=OFFICIAL_ARCHIVE_SHA256: raise Infrastructure('DATASET_ACQUISITION_RECORD_MISMATCH')
+        started=_utc_timestamp(observed.get('download_started_utc')); completed=_utc_timestamp(observed.get('download_completed_utc'))
+        if completed<started: raise Infrastructure('DATASET_ACQUISITION_RECORD_MISMATCH')
+        acquisition={'status':'verified_official_download','record_sha256':digest(acquisition_record),'source_url':observed['source_url'],'final_url':observed['final_url'],'download_started_utc':observed['download_started_utc'],'download_completed_utc':observed['download_completed_utc']}
     with zipfile.ZipFile(archive) as z:
         entries=z.infolist()
         if len(entries)!=1 or entries[0].filename!=MEMBER or entries[0].is_dir() or stat.S_ISLNK(entries[0].external_attr>>16): raise Infrastructure('UNSAFE_DATASET_ARCHIVE')
