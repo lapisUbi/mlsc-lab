@@ -11,7 +11,7 @@ import pytest
 
 from mlsc_lab.build import data,train
 from mlsc_lab.common import ROOT,read_json
-from mlsc_lab.live_demo import Server,State
+from mlsc_lab.live_demo import HTML,Server,State
 
 
 def state_for(lab,tmp_path):
@@ -44,6 +44,11 @@ def test_live_demo_refuses_double_start(lab,tmp_path):
     state=state_for(lab,tmp_path)
     state.active='busy'; state.jobs['busy']={'status':'running'}
     with pytest.raises(RuntimeError): state.start('E1','C2')
+
+
+def test_live_demo_disables_run_before_start_request_finishes():
+    assert "starting=true;runButton.disabled=true" in HTML
+    assert "if(current||starting)return" in HTML
 
 
 def test_live_http_origin_csrf_and_routes(lab,tmp_path):

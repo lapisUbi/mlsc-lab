@@ -87,7 +87,8 @@ flow, но по умолчанию печатает краткий читаем�
 команды; signing key в процессе отсутствует. Сначала fixtures готовятся отдельной
 командой `live-prepare`, затем UI получает только fixtures, public key, policy и
 request. Полные команды и RT-IoT2022 workflow приведены в
-[docs/LINUX_LIVE_DEMO_RU.md](docs/LINUX_LIVE_DEMO_RU.md).
+[Markdown-дополнении](docs/LINUX_LIVE_DEMO_RU.md) и его
+[HTML-версии](docs/LINUX_LIVE_DEMO_RU.html).
 
 Контейнерный runner последовательно завершает signer → mutation → consumer,
 проверяет exit status и фактические mounts через inspect. Сначала пробует доступный
