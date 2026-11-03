@@ -121,6 +121,17 @@ def test_container_command_timeout_keeps_diagnostics(tmp_path):
     assert evidence['error']=='TimeoutExpired' and 'started' in evidence['stdout']
 
 
+@pytest.mark.parametrize(('inspect_code','pulls'),[(0,0),(1,1)])
+def test_container_base_pull_only_when_pinned_digest_absent(tmp_path,monkeypatch,inspect_code,pulls):
+    import mlsc_lab.containers as containers
+    monkeypatch.setattr(containers.subprocess,'run',lambda *a,**k:subprocess.CompletedProcess(a[0],inspect_code,'[]','missing'))
+    calls=[]
+    containers.ensure_base('docker',tmp_path,lambda args,name,timeout:calls.append((args,name,timeout)))
+    assert len(calls)==pulls
+    evidence=read_json(tmp_path/'base-local-inspect.json')
+    assert evidence['returncode']==inspect_code and evidence['argv']==['docker','image','inspect',containers.BASE]
+
+
 def test_timed_out_job_can_be_removed_without_leaving_it_running(tmp_path):
     import shutil
     from mlsc_lab.containers import remove_job,recorded_command

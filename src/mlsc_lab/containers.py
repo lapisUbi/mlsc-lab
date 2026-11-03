@@ -23,6 +23,13 @@ def recorded_command(out,args,name,timeout=300,env=None):
 def remove_job(command,engine,name,label):
     return command([engine,'rm','--force',name],label)
 
+def ensure_base(engine,out,command):
+    """Use an exact locally present digest; pull only when that digest is absent."""
+    p=subprocess.run([engine,'image','inspect',BASE],capture_output=True,text=True,timeout=30)
+    write_json(out/'base-local-inspect.json',{'argv':[engine,'image','inspect',BASE],'returncode':p.returncode,'stdout':p.stdout,'stderr':p.stderr})
+    if p.returncode: command([engine,'pull',BASE],'base-pull',300)
+    return p.returncode==0
+
 def run():
     out=ROOT/'results/raw'/unique_id('containers'); out.mkdir(parents=True)
     build_source=source_state()
@@ -55,7 +62,7 @@ def run():
             if digest(wheel) in allowed:
                 shutil.copyfile(wheel,dependency_dir/wheel.name); wheel_count+=1
         if wheel_count!=len(allowed): raise RuntimeError('Incomplete pinned wheel context')
-        command([engine,'pull',BASE],'base-pull',300)
+        ensure_base(engine,out,command)
         command([engine,'build','--build-context','wheelhouse='+str(dependency_dir),'-t','mlsc-lab:local','-f',str(ROOT/'Dockerfile'),str(ROOT)],'build',900)
         base=json.loads(command([engine,'image','inspect',BASE],'base-inspect'))
         image=json.loads(command([engine,'image','inspect','mlsc-lab:local'],'image-inspect'))
