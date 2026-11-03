@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {"type": "integer", "const": 1},
+    "task": {"const": "regression"},
+    "model_id": {"type": "string", "minLength": 1, "maxLength": 512},
+    "release_id": {"type": "string", "minLength": 1, "maxLength": 512},
+    "code_commit": {"anyOf": [{"type": "string", "pattern": "^[0-9a-f]{40,64}$"}, {"type": "null"}]},
+    "source": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "code_commit": {"anyOf": [{"type": "string", "pattern": "^[0-9a-f]{40,64}$"}, {"type": "null"}]},
+        "dirty": {"type": "boolean"},
+        "tree_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "developmental": {"type": "boolean"},
+        "git_status": {"anyOf": [{"type": "string"}, {"type": "null"}]}
+      },
+      "required": ["code_commit", "dirty", "tree_sha256", "developmental", "git_status"]
+    },
+    "dataset_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "lock_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "data_config": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "dataset": {"const": "Auto MPG"},
+        "acquisition_record_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "split_method": {"const": "random_holdout"},
+        "split_seed": {"type": "integer", "minimum": 0},
+        "test_size": {"type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1},
+        "features": {"type": "array", "minItems": 7, "maxItems": 7, "uniqueItems": true, "items": {"type": "string"}},
+        "target": {"const": "mpg"},
+        "missing_handling": {"type": "string", "minLength": 1, "maxLength": 512}
+      },
+      "required": ["dataset", "acquisition_record_sha256", "split_method", "split_seed", "test_size", "features", "target", "missing_handling"]
+    },
+    "model_spec": {
+      "type": "object", "additionalProperties": false,
+      "properties": {"family": {"const": "ridge"}, "alpha": {"type": "number", "exclusiveMinimum": 0}},
+      "required": ["family", "alpha"]
+    },
+    "builder_id": {"type": "string", "minLength": 1, "maxLength": 512},
+    "run_id": {"type": "string", "minLength": 1, "maxLength": 512},
+    "outputs": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "model.skops": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "input_schema.json": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "requirements.lock": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+      },
+      "required": ["model.skops", "input_schema.json", "requirements.lock"]
+    }
+  },
+  "required": ["schema_version", "task", "model_id", "release_id", "code_commit", "source", "dataset_sha256", "lock_sha256", "data_config", "model_spec", "builder_id", "run_id", "outputs"]
+}

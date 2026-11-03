@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {"type": "integer", "const": 1},
+    "features": {
+      "type": "array", "minItems": 7, "maxItems": 7, "uniqueItems": true,
+      "items": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_.]{0,63}$"}
+    },
+    "dtype": {"const": "float64"},
+    "n_features": {"type": "integer", "const": 7},
+    "task": {"const": "regression"}
+  },
+  "required": ["schema_version", "features", "dtype", "n_features", "task"]
+}

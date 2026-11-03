@@ -10,6 +10,8 @@ cd /home/lapis/Documents/Universität/Diploma/mlsc-lab
 ./mlsc setup       # один раз: только hash-pinned зависимости в .venv
 ./mlsc workflow    # Auto MPG regression + два AIT security-log classifier + подпись + gate + MLflow
 ./mlsc ui          # реальный loopback-only security demo: http://127.0.0.1:8765
+./mlsc regression-ui     # тот же gate для Auto MPG Ridge: http://127.0.0.1:8767
+./mlsc regression-check  # C2-проверка и inference последнего подписанного Ridge release
 ./mlsc serve       # активная проверенная модель и запросы: http://127.0.0.1:8766
 ./mlsc mlflow      # локальный Tracking UI: http://127.0.0.1:5000
 ```
@@ -19,8 +21,9 @@ cd /home/lapis/Documents/Universität/Diploma/mlsc-lab
 MLflow run; старые результаты не перезаписываются. Подробное объяснение:
 [docs/WORKFLOW_RU.md](docs/WORKFLOW_RU.md).
 
-Security demo подписывает AIT classifiers. Auto MPG regression остаётся
-отдельным примером обучения/MLflow и не выдаётся за подписанный security release.
+Workflow отдельно подписывает AIT classifiers и Auto MPG Ridge. Обе ветви проходят
+одинаковую последовательность защищённого staging, проверки подписи и policy до
+загрузки, но имеют разные строгие JSON-схемы и allowlist сериализованных типов.
 
 ```sh
 cd /home/lapis/Documents/Universität/Diploma/mlsc-lab

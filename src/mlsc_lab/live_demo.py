@@ -15,6 +15,7 @@ import urllib.parse
 
 from .common import Infrastructure, Rejected, canonical, parse_json, unique_id, write_json
 from .consumer import consume
+from .regression_consumer import consume_regression
 from .mutation import mutate
 
 SCENARIOS={
@@ -39,12 +40,14 @@ const phasesEl=document.querySelector('#phases'),verdict=document.querySelector(
 </script></html>'''
 
 class State:
-    def __init__(self,fixtures,policy_root,public_key,request,staging,run_root):
+    def __init__(self,fixtures,policy_root,public_key,request,staging,run_root,task='classification'):
         self.fixtures=Path(fixtures).resolve(); self.policy_root=Path(policy_root).resolve()
         self.public_key=Path(public_key).resolve(); self.request=Path(request).resolve()
         self.staging=Path(staging).resolve(); self.run_root=Path(run_root).resolve()
         self.csrf=secrets.token_urlsafe(24); self.nonce=secrets.token_urlsafe(18)
         self.lock=threading.Lock(); self.jobs={}; self.active=None
+        if task not in ('classification','regression'): raise Infrastructure('LIVE_DEMO_INVALID_TASK')
+        self.task=task
         required=[self.public_key,self.request,self.policy_root/'current.json',self.fixtures/'templates/base',self.fixtures/'templates/dataset',self.fixtures/'training/alternate/model.skops']
         if any(not p.exists() for p in required): raise Infrastructure('LIVE_DEMO_INPUT_MISSING')
         self.run_root.mkdir(parents=True,exist_ok=True,mode=0o700)
@@ -78,7 +81,8 @@ class State:
                     current=self.jobs[job_id]
                     if current['cancel'] and event['state']=='started' and event['phase']!='admission': raise Infrastructure('CANCELLED')
                     current['events'].append(event)
-            result=consume(release,self.public_key,self.policy_root/'current.json',self.request,self.staging,mode,research=mode!='C2',event_hook=event_hook)
+            runner=consume if self.task=='classification' else consume_regression
+            result=runner(release,self.public_key,self.policy_root/'current.json',self.request,self.staging,mode,research=mode!='C2',event_hook=event_hook)
             write_json(run_dir/'result.json',result,exclusive=True)
             with self.lock:
                 job=self.jobs[job_id]; job['result']=result; job['status']='finished'; job['run_dir']=str(run_dir)
@@ -147,14 +151,15 @@ def build_parser():
     p.add_argument('--public-key',type=Path,required=True); p.add_argument('--request',type=Path,required=True)
     p.add_argument('--staging',type=Path,required=True); p.add_argument('--run-root',type=Path,required=True)
     p.add_argument('--port',type=int,default=8765)
+    p.add_argument('--task',choices=['classification','regression'],default='classification')
     return p
 
 def main(argv=None):
     args=build_parser().parse_args(argv)
     if not 1024<=args.port<=65535: raise SystemExit('port must be 1024..65535')
-    state=State(args.fixtures,args.policy_root,args.public_key,args.request,args.staging,args.run_root)
+    state=State(args.fixtures,args.policy_root,args.public_key,args.request,args.staging,args.run_root,args.task)
     server=Server(('127.0.0.1',args.port),state)
-    print(json.dumps({'url':f'http://127.0.0.1:{server.server_port}/','binding':'loopback-only','scenarios':list(SCENARIOS),'modes':['C2','C1','C0']}),flush=True)
+    print(json.dumps({'url':f'http://127.0.0.1:{server.server_port}/','binding':'loopback-only','task':args.task,'scenarios':list(SCENARIOS),'modes':['C2','C1','C0']}),flush=True)
     try: server.serve_forever()
     except KeyboardInterrupt: pass
     finally: server.server_close()

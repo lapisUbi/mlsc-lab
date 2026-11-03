@@ -9,16 +9,20 @@ ROOT=Path(__file__).resolve().parent
 COMMANDS={
     'workflow':['-m','mlsc_lab.workflow','run'],
     'ui':['-m','mlsc_lab.workflow','ui'],
+    'regression-ui':['-m','mlsc_lab.workflow','regression-ui'],
+    'regression-check':['-m','mlsc_lab.workflow','regression-check'],
     'serve':['-m','mlsc_lab.workflow','serve'],
     'mlflow':['-m','mlsc_lab.workflow','mlflow'],
     'doctor':['-m','mlsc_lab','doctor'],
 }
 
 def usage():
-    print('Usage: ./mlsc setup|workflow|ui|serve|mlflow|demo|test|docker|doctor')
+    print('Usage: ./mlsc setup|workflow|ui|regression-ui|regression-check|serve|mlflow|demo|test|docker|doctor')
     print('  setup     install hash-pinned project dependencies')
     print('  workflow  regression + security classification + signing + tracking')
     print('  ui        open the latest prepared security demo on 127.0.0.1:8765')
+    print('  regression-ui    open signed Auto MPG gate demo on 127.0.0.1:8767')
+    print('  regression-check verify and run the latest signed Auto MPG release')
     print('  serve     active verified-model prediction demo on 127.0.0.1:8766')
     print('  mlflow    start local Tracking UI on 127.0.0.1:5000')
 

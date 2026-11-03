@@ -15,8 +15,9 @@ EXPECTED={
 def main(argv=None):
     p=argparse.ArgumentParser(description='Run E1/E2/E7 x C0/C1/C2 through the live-demo backend')
     for name in ('fixtures','policy-root','public-key','request','staging','run-root','output'): p.add_argument('--'+name,type=Path,required=True)
+    p.add_argument('--task',choices=['classification','regression'],default='classification')
     args=p.parse_args(argv); output=args.output; output.mkdir(parents=True,exist_ok=False)
-    state=State(args.fixtures,args.policy_root,args.public_key,args.request,args.staging,args.run_root)
+    state=State(args.fixtures,args.policy_root,args.public_key,args.request,args.staging,args.run_root,args.task)
     rows=[]
     for (scenario,mode),expected in EXPECTED.items():
         job_id=state.start(scenario,mode); deadline=time.monotonic()+120
