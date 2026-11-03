@@ -3,6 +3,22 @@
 Локальная исполняемая лаборатория безопасности цепочки поставки ML-модели.
 Python 3.12 / Linux x86_64. Проверено на Fedora, zsh; точки входа написаны на Python.
 
+Самый короткий воспроизводимый запуск нового учебного workflow:
+
+```sh
+cd /home/lapis/Documents/Universität/Diploma/mlsc-lab
+./mlsc setup       # один раз: только hash-pinned зависимости в .venv
+./mlsc workflow    # Auto MPG regression + два AIT security-log classifier + подпись + gate + MLflow
+./mlsc ui          # реальный loopback-only security demo: http://127.0.0.1:8765
+./mlsc serve       # активная проверенная модель и запросы: http://127.0.0.1:8766
+./mlsc mlflow      # локальный Tracking UI: http://127.0.0.1:5000
+```
+
+Длинные пути к ключам, policy, release и `.venv` для этих команд вводить не
+нужно. Каждый `workflow` создаёт новые каталоги, отдельный учебный ключ и новый
+MLflow run; старые результаты не перезаписываются. Подробное объяснение:
+[docs/WORKFLOW_RU.md](docs/WORKFLOW_RU.md).
+
 ```sh
 cd /home/lapis/Documents/Universität/Diploma/mlsc-lab
 ./scripts/bootstrap

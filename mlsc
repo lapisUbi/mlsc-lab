@@ -1,0 +1,36 @@
+#!/usr/bin/env python3
+"""Short project launcher; users never need to type .venv or artifact paths."""
+from pathlib import Path
+import os
+import subprocess
+import sys
+
+ROOT=Path(__file__).resolve().parent
+COMMANDS={
+    'workflow':['-m','mlsc_lab.workflow','run'],
+    'ui':['-m','mlsc_lab.workflow','ui'],
+    'serve':['-m','mlsc_lab.workflow','serve'],
+    'mlflow':['-m','mlsc_lab.workflow','mlflow'],
+    'doctor':['-m','mlsc_lab','doctor'],
+}
+
+def usage():
+    print('Usage: ./mlsc setup|workflow|ui|serve|mlflow|demo|test|docker|doctor')
+    print('  setup     install hash-pinned project dependencies')
+    print('  workflow  regression + security classification + signing + tracking')
+    print('  ui        open the latest prepared security demo on 127.0.0.1:8765')
+    print('  serve     active verified-model prediction demo on 127.0.0.1:8766')
+    print('  mlflow    start local Tracking UI on 127.0.0.1:5000')
+
+def main():
+    command=sys.argv[1] if len(sys.argv)>1 else 'help'; extra=sys.argv[2:]
+    if command in ('help','-h','--help'): usage(); return 0
+    if command=='setup': return subprocess.call([str(ROOT/'scripts/bootstrap')])
+    python=ROOT/'.venv/bin/python'
+    if not python.is_file(): print('Run ./mlsc setup first.',file=sys.stderr); return 1
+    if command in COMMANDS: os.execv(str(python),[str(python),*COMMANDS[command],*extra])
+    scripts={'demo':'demo','test':'test','docker':'demo-compose'}
+    if command in scripts: os.execv(str(ROOT/'scripts'/scripts[command]),[str(ROOT/'scripts'/scripts[command]),*extra])
+    usage(); return 2
+
+if __name__=='__main__': raise SystemExit(main())

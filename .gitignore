@@ -9,6 +9,8 @@ __pycache__/
 .pytest_cache/
 results/raw/*
 results/reports/*
+results/workflows/*
+results/ui/*
 !results/raw/.gitkeep
 !results/reports/.gitkeep
 policy/generated/

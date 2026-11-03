@@ -82,7 +82,7 @@ def source_state():
     for d in ('src','configs','schemas','scripts','tests','experiments'):
         if (ROOT/d).exists():
             paths += [p for p in (ROOT/d).rglob('*') if p.is_file() and '__pycache__' not in p.parts and not any(part.endswith('.egg-info') for part in p.parts) and p.suffix!='.pyc']
-    paths += [ROOT/f for f in ('requirements.lock','pyproject.toml','Dockerfile','compose.yaml','.dockerignore','AGENTS.md') if (ROOT/f).is_file()]
+    paths += [ROOT/f for f in ('requirements.lock','pyproject.toml','Dockerfile','compose.yaml','.dockerignore','AGENTS.md','mlsc') if (ROOT/f).is_file()]
     tree=sha(canonical({str(p.relative_to(ROOT)):digest(p) for p in sorted(paths)}))
     def git(*args):
         try:
