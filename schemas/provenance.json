@@ -222,9 +222,10 @@
             "test_rows": {"type": "integer", "minimum": 1, "maximum": 20000},
             "train_groups": {"type": "integer", "minimum": 1, "maximum": 20000},
             "test_groups": {"type": "integer", "minimum": 1, "maximum": 20000},
-            "group_overlap_count": {"type": "integer", "const": 0}
+            "group_overlap_count": {"type": "integer", "const": 0},
+            "independent_domain_hash_overlap_count": {"type": "integer", "const": 0}
           },
-          "required": ["method", "group_key", "split_seed", "requested_test_size", "train_rows", "test_rows", "train_groups", "test_groups", "group_overlap_count"]
+          "required": ["method", "group_key", "split_seed", "requested_test_size", "train_rows", "test_rows", "train_groups", "test_groups", "group_overlap_count", "independent_domain_hash_overlap_count"]
         },
         "features": {"type": "array", "minItems": 10, "maxItems": 10, "uniqueItems": true, "items": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_.]{0,63}$"}},
         "target": {"type": "string", "minLength": 1, "maxLength": 256},

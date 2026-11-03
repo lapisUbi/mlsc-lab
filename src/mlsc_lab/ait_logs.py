@@ -36,7 +36,7 @@ SHA256='51a03f51daea0fbbdcfe9b8abe0dbbe10633716f4f98074f861204a162ee1978'
 LOG_MEMBER='gather/inet-firewall/logs/dnsmasq.log'
 LABEL_MEMBER='labels/inet-firewall/logs/dnsmasq.log'
 FEATURES=('line_length','token_count','digit_count','alpha_count','dot_count','hyphen_count','slash_count','star_count','is_query','is_reply')
-DOMAIN=re.compile(r'\]: (?:query\[[^]]+\]|forwarded|reply) (\S+) (?:from|to|is) ')
+DOMAIN=re.compile(r'\]: (?:query\[[^]]+\]|forwarded|reply|cached) (\S+) (?:from|to|is) ')
 
 def _md5(path):
     h=hashlib.md5(usedforsecurity=False)
@@ -144,7 +144,7 @@ def prepare(archive,acquisition_record,output,record,index,seed=20261103,per_cla
         for _,_,group,target,values in selected: writer.writerow([*values,target,group_ids[group]])
     index_rows=[{'line':n,'raw_sha256':sha(line.encode()),'group_sha256':group,'target':target} for n,line,group,target,_ in selected]
     write_json(index,{'schema_version':1,'member':LOG_MEMBER,'selected':index_rows},exclusive=True)
-    metadata={'schema_version':1,'dataset_reference':{'name':'AIT Log Data Set v2.1 / russellmitchell no-PCAP','record':PAGE,'doi':DOI,'license_note':LICENSE,'synthetic':True},'acquisition':{'status':evidence['status'],'record_sha256':digest(acquisition_record),'archive_sha256':SHA256,'archive_md5':MD5,'archive_bytes':BYTES},'source':{'log_member':LOG_MEMBER,'label_member':LABEL_MEMBER,'log_rows':total,'attack_labeled_rows':len(labels),'normal_rows':total-len(labels)},'features':list(FEATURES),'label_mapping':{'0':'line absent from ground-truth file','1':'line present in ground-truth file with one or more attack labels'},'sampling':{'method':'per-class reservoir after conflicting transaction groups removed','seed':seed,'per_class':per_class,'rows':len(selected),'candidate_rows_by_class':seen,'conflicting_groups_removed':len(conflicts),'conflicting_rows_removed':removed},'sample_sha256':digest(output),'index_sha256':digest(index)}
+    metadata={'schema_version':1,'dataset_reference':{'name':'AIT Log Data Set v2.1 / russellmitchell no-PCAP','record':PAGE,'doi':DOI,'license_note':LICENSE,'synthetic':True},'acquisition':{'status':evidence['status'],'record_sha256':digest(acquisition_record),'archive_sha256':SHA256,'archive_md5':MD5,'archive_bytes':BYTES},'source':{'log_member':LOG_MEMBER,'label_member':LABEL_MEMBER,'log_rows':total,'attack_labeled_rows':len(labels),'normal_rows':total-len(labels)},'features':list(FEATURES),'label_mapping':{'0':'line absent from ground-truth file','1':'line present in ground-truth file with one or more attack labels'},'sampling':{'method':'per-class reservoir after conflicting normalized DNS domain/transaction groups removed','seed':seed,'per_class':per_class,'rows':len(selected),'candidate_rows_by_class':seen,'conflicting_groups_removed':len(conflicts),'conflicting_rows_removed':removed,'conflict_limitation':'All rows in a domain/transaction group that has both attack and normal labels are excluded before sampling; metrics do not cover those ambiguous groups.'},'sample_sha256':digest(output),'index_file':index.name,'index_sha256':digest(index)}
     write_json(record,metadata,exclusive=True); return metadata
 
 def train(sample,dataset_record,output,algorithm,model_id=None,release_id=None):
@@ -169,8 +169,15 @@ def train(sample,dataset_record,output,algorithm,model_id=None,release_id=None):
     write_json(output/'request.json',validate({'schema_version':1,'features':list(FEATURES),'rows':Xtest[:5].tolist()},'request'))
     metadata=read_json(dataset_record)
     if metadata.get('sample_sha256')!=sha(raw): raise Infrastructure('AIT_DATASET_RECORD_MISMATCH')
+    index_path=dataset_record.parent/metadata.get('index_file','')
+    if not index_path.is_file() or digest(index_path)!=metadata.get('index_sha256'): raise Infrastructure('AIT_SAMPLE_INDEX_MISMATCH')
+    sample_index=read_json(index_path)
+    selected=sample_index.get('selected')
+    if not isinstance(selected,list) or len(selected)!=len(table) or any(not isinstance(row,dict) or not isinstance(row.get('group_sha256'),str) for row in selected): raise Infrastructure('AIT_SAMPLE_INDEX_MISMATCH')
+    train_domains={selected[i]['group_sha256'] for i in train_index}; test_domains={selected[i]['group_sha256'] for i in test_index}; independent_overlap=len(train_domains&test_domains)
+    if independent_overlap: raise Infrastructure('AIT_DOMAIN_SPLIT_OVERLAP')
     outputs={name:digest(output/name) for name in ('model.skops','input_schema.json','requirements.lock')}
-    split={'method':'group_shuffle_split','group_key':'normalized DNS transaction/domain SHA-256','split_seed':split_seed,'requested_test_size':.25,'train_rows':len(ytrain),'test_rows':len(ytest),'train_groups':len(set(groups[train_index])),'test_groups':len(set(groups[test_index])),'group_overlap_count':0}
+    split={'method':'group_shuffle_split','group_key':'normalized DNS transaction/domain SHA-256','split_seed':split_seed,'requested_test_size':.25,'train_rows':len(ytrain),'test_rows':len(ytest),'train_groups':len(set(groups[train_index])),'test_groups':len(set(groups[test_index])),'group_overlap_count':0,'independent_domain_hash_overlap_count':independent_overlap}
     provenance={'schema_version':5,'model_id':model_id or f'ait-dns-{algorithm}','release_id':release_id or unique_id(algorithm),'code_commit':before['code_commit'],'source':before,'dataset_sha256':sha(raw),'lock_sha256':outputs['requirements.lock'],'log_data_config':{'dataset':'AIT-LDS-v2.1-russellmitchell','dataset_record_sha256':digest(dataset_record),'source_archive_sha256':SHA256,'archive_origin_status':metadata['acquisition']['status'],'sample_seed':metadata['sampling']['seed'],'split':split,'features':list(FEATURES),'target':'binary per-line AIT ground truth: attack-related=1, otherwise=0','synthetic_testbed':True},'model_spec':model_spec,'builder_id':'local-trusted-builder-v1','run_id':unique_id('training'),'outputs':outputs}
     write_json(output/'provenance.json',validate(provenance,'provenance'))
     quality={'methodology':'group-separated normalized DNS transaction/domain holdout; synthetic testbed only','accuracy':float(accuracy_score(ytest,predicted)),'precision_attack':float(precision),'recall_attack':float(recall),'f1_attack':float(f1),'confusion_matrix_labels_0_1':confusion_matrix(ytest,predicted,labels=[0,1]).tolist()}

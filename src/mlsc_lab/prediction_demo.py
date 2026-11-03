@@ -23,7 +23,7 @@ class State:
         for path in (self.staging,self.run_root):
             path.mkdir(parents=True,exist_ok=True,mode=0o700); st=path.stat()
             if st.st_uid!=os.getuid() or stat.S_IMODE(st.st_mode)!=0o700: raise Infrastructure('PREDICTION_DEMO_OUTPUT_MUST_BE_PRIVATE_0700')
-        required=(self.fixtures/'templates/base',self.fixtures/'training/alternate/model.skops',self.public_key,self.policy,self.request)
+        required=(self.fixtures/'templates/base',self.fixtures/'templates/update',self.fixtures/'policies/update.json',self.fixtures/'training/alternate/model.skops',self.public_key,self.policy,self.request)
         if any(not x.exists() for x in required): raise Infrastructure('PREDICTION_DEMO_INPUT_MISSING')
         initial=self.manager.activate(self.fixtures/'templates/base',self.public_key,self.policy,self.request,self.staging/'initial')
         if not initial['activated']: raise Infrastructure('INITIAL_MODEL_ACTIVATION_FAILED')
@@ -33,11 +33,20 @@ class State:
             if name=='status': return {'ok':True,'message':'Активная версия проверена при активации','status':self.manager.status()}
             if name=='predict': return {'ok':True,'message':'Предсказание выполнено активной проверенной версией','prediction':self.manager.predict(self.request),'status':self.manager.status()}
             if name not in ('clean_update','tampered_update'): raise ValueError
-            run=self.run_root/unique_id('update'); shutil.copytree(self.fixtures/'templates/base',run)
-            if name=='tampered_update': mutate(run,'model',self.fixtures/'training/alternate/model.skops')
-            before=self.manager.status()['active']; result=self.manager.activate(run,self.public_key,self.policy,self.request,self.staging/unique_id('activation')); after=self.manager.status()['active']
-            if name=='clean_update': ok=result['activated']; message='Легитимное обновление активировано' if ok else 'Легитимное обновление отклонено'
-            else: ok=not result['activated'] and before==after; message='Подмена отклонена; прежняя проверенная версия осталась активной' if ok else 'Ошибка защиты активной версии'
+            run=self.run_root/unique_id('update')
+            if name=='clean_update':
+                shutil.copytree(self.fixtures/'templates/update',run); update_policy=self.fixtures/'policies/update.json'
+            else:
+                shutil.copytree(self.fixtures/'templates/base',run); mutate(run,'model',self.fixtures/'training/alternate/model.skops'); update_policy=self.policy
+            before=self.manager.status()['active']; result=self.manager.activate(run,self.public_key,update_policy,self.request,self.staging/unique_id('activation')); after=self.manager.status()['active']
+            if name=='clean_update':
+                ok=result['activated'] and before is not None and after is not None and before['release_sha256']!=after['release_sha256'] and before['release_id']!=after['release_id']; message='Другая подписанная допустимая версия активирована' if ok else 'Легитимное обновление не доказано'
+            else:
+                rejected=result['attempt']['outcome']=='admission_rejection' and result['attempt']['reason']=='SIGNATURE_OR_INTEGRITY_INVALID'
+                ok=rejected and before==after
+                if ok: message='Подмена отклонена подписью; прежняя проверенная версия осталась активной'
+                elif result['attempt']['outcome']=='infrastructure_failure': message='Инфраструктурный сбой; обнаружение подмены не подтверждено'
+                else: message='Неожиданный результат проверки подмены'
             return {'ok':ok,'message':message,'update':result,'active_unchanged':before==after,'status':self.manager.status()}
 
 class Server(ThreadingHTTPServer):

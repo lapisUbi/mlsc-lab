@@ -19,6 +19,9 @@ cd /home/lapis/Documents/Universität/Diploma/mlsc-lab
 MLflow run; старые результаты не перезаписываются. Подробное объяснение:
 [docs/WORKFLOW_RU.md](docs/WORKFLOW_RU.md).
 
+Security demo подписывает AIT classifiers. Auto MPG regression остаётся
+отдельным примером обучения/MLflow и не выдаётся за подписанный security release.
+
 ```sh
 cd /home/lapis/Documents/Universität/Diploma/mlsc-lab
 ./scripts/bootstrap

@@ -52,8 +52,9 @@ def run():
     regression_root=build_root/'auto-mpg-ridge'; regression=train_auto_mpg(auto_archive,auto_acquisition,regression_root)
     security_sample=data_root/'ait-dns-balanced.csv'; security_record=data_root/'dataset-record.json'; security_index=data_root/'sample-index.json'
     dataset=prepare_ait(ait_archive,ait_acquisition,security_sample,security_record,security_index,seed=20261103,per_class=5000)
-    logistic=train_ait(security_sample,security_record,build_root/'security-logistic','logistic_regression',model_id='ait-dns-logistic-workflow',release_id=run_id+'-logistic')
-    mlp=train_ait(security_sample,security_record,build_root/'security-mlp','mlp_classifier',model_id='ait-dns-mlp-workflow',release_id=run_id+'-mlp')
+    model_id='ait-dns-security-workflow'
+    logistic=train_ait(security_sample,security_record,build_root/'security-logistic','logistic_regression',model_id=model_id,release_id=run_id+'-logistic')
+    mlp=train_ait(security_sample,security_record,build_root/'security-mlp','mlp_classifier',model_id=model_id,release_id=run_id+'-mlp')
 
     private=key_root/'private.pem'; public=key_root/'public.pem'; keygen(private,public)
     fixtures=prepare_live(mlp,logistic,private,public,artifact_root/'live-security')

@@ -34,3 +34,14 @@ def test_ait_rejects_path_traversal(monkeypatch,tmp_path):
 def test_ait_rejects_out_of_range_label(monkeypatch,tmp_path):
     source=tmp_path/'ait.zip'; archive(source,bad_label=True); record=tmp_path/'acquisition.json'; evidence(monkeypatch,source,record)
     with pytest.raises(Infrastructure,match='AIT_LABEL_OUT_OF_RANGE'): ait_logs.prepare(source,record,tmp_path/'sample.csv',tmp_path/'dataset.json',tmp_path/'index.json',per_class=500)
+
+
+def test_query_forward_reply_and_cached_share_one_domain_group():
+    domain='db.local.clamav.net'
+    lines=[
+        f'Jan 21 00:02:37 dnsmasq[3468]: query[A] {domain} from 10.0.0.1',
+        f'Jan 21 00:02:37 dnsmasq[3468]: forwarded {domain} to 192.0.2.1',
+        f'Jan 21 00:02:37 dnsmasq[3468]: reply {domain} is 192.0.2.2',
+        f'Jan 21 00:02:37 dnsmasq[3468]: cached {domain} is 192.0.2.2',
+    ]
+    assert len({ait_logs._group(line) for line in lines})==1
