@@ -99,6 +99,34 @@ def test_infrastructure_failure_is_not_reported_as_rejection(ct_lab, monkeypatch
     assert json.loads((state / 'consumer/active.json').read_text()) == active
 
 
+def test_scheduled_reverification_failure_does_not_retrain(ct_lab, monkeypatch):
+    state, archive, acquisition, _ = ct_lab
+    positive = ct.run(state, archive, acquisition, force=True)
+    active = json.loads((state / 'consumer/active.json').read_text())
+    monkeypatch.setattr(ct, '_activate_pointer', lambda *_args, **_kwargs: {
+        'activated': False,
+        'attempt': {'outcome': 'infrastructure_failure', 'reason': 'BACKEND_UNAVAILABLE_OR_TIMEOUT'},
+        'active': active,
+    })
+    monkeypatch.setattr(ct, '_train_candidates', lambda *_args, **_kwargs: pytest.fail('not-due failure must not retrain'))
+    failed = ct.run(state, archive, acquisition)
+    assert positive['status'] == 'activated'
+    assert failed['status'] == 'infrastructure_failure' and failed['exit_code'] == 1
+    assert failed['active_unchanged'] and failed['active_after'] == active
+    assert json.loads((state / 'consumer/active.json').read_text()) == active
+
+
+def test_unmapped_read_only_namespace_ancestor_is_safe(monkeypatch):
+    import mlsc_lab.staging as staging
+    class Stat:
+        st_uid = 65534
+        st_mode = 0o040755
+    monkeypatch.setattr(staging, '_uid_mapped', lambda uid: False)
+    assert staging._safe_protected_ancestor(Stat())
+    Stat.st_mode = 0o040777
+    assert not staging._safe_protected_ancestor(Stat())
+
+
 def test_due_time_proves_recurring_trigger():
     config = {'retrain_interval_hours': 168}
     now = datetime.now(timezone.utc)

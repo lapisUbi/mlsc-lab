@@ -263,6 +263,24 @@ def run(state_root=DEFAULT_STATE, archive=DEFAULT_ARCHIVE, acquisition=DEFAULT_A
                 }
                 _atomic_json(paths['last'], result)
                 return result
+            attempt = reverification['attempt']
+            rejected = attempt['outcome'] == 'admission_rejection'
+            result = {
+                'status': 'rejected' if rejected else 'infrastructure_failure',
+                'exit_code': 2 if rejected else 1,
+                'classification_only': True,
+                'regression_started': False,
+                'trigger_fingerprint': trigger,
+                'active_before': active_before,
+                'active_after': active_before,
+                'active_unchanged': True,
+                'checked_utc': _now(),
+                'next_retraining_utc': due.isoformat(),
+                'active_reverification': reverification,
+                'retry': 'next daily timer run or explicit ct-run',
+            }
+            _atomic_json(paths['last'], result)
+            return result
 
         run_id = unique_id('ct')
         data_root, build_root, artifact_root, result_root = _training_paths(run_id)

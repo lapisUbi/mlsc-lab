@@ -9,6 +9,20 @@ from .common import Infrastructure, Rejected, PAYLOAD, canonical, sha
 DIR_FLAGS=os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW|os.O_CLOEXEC
 FILE_FLAGS=os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK|os.O_CLOEXEC
 
+def _uid_mapped(uid):
+    """Whether an inside UID exists in this process' user namespace."""
+    try:
+        lines=Path('/proc/self/uid_map').read_text().splitlines()
+        return any(int(start)<=uid<int(start)+int(count) for start,_outside,count in (line.split() for line in lines))
+    except (OSError,ValueError):
+        return True
+
+def _safe_protected_ancestor(st):
+    if st.st_uid in (0,os.getuid()): return True
+    # In a single-user namespace, host-owned ancestors are shown as overflow UID
+    # 65534. They are immutable from this namespace; still reject writable ones.
+    return st.st_uid==65534 and not _uid_mapped(0) and not st.st_mode & 0o022
+
 def open_directory(path, protected=False):
     # Walk EVERY component; O_NOFOLLOW on just the final pathname is insufficient.
     path=os.path.abspath(path)
@@ -18,7 +32,7 @@ def open_directory(path, protected=False):
             if protected:
                 st=os.fstat(fd)
                 # Sticky /tmp is safe only because every child is also owned by us/root.
-                if st.st_uid not in (0,os.getuid()) or (st.st_mode & 0o022 and not st.st_mode & stat.S_ISVTX):
+                if not _safe_protected_ancestor(st) or (st.st_mode & 0o022 and not st.st_mode & stat.S_ISVTX):
                     raise Infrastructure('UNPROTECTED_STAGING_ANCESTOR')
             new=os.open(part,DIR_FLAGS,dir_fd=fd); os.close(fd); fd=new
         return fd
