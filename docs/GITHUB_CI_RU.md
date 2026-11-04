@@ -27,6 +27,7 @@ Workflow не получает repository secrets, не использует pro
 
 ```sh
 python3.12 scripts/publication-audit
+python3.12 scripts/publication-audit --history
 scripts/bootstrap
 scripts/test
 .venv/bin/python scripts/ci-security-demo
@@ -35,6 +36,30 @@ scripts/test
 `scripts/publication-audit` не печатает найденные значения. Это узкий
 fail-closed preflight текущего tracked tree, а не замена GitHub secret scanning,
 специализированного scanner и ручного review.
+
+Локальный `--history` дополнительно читает каждый уникальный blob, достижимый из
+всех Git refs. Он классифицирует путь как `source`, `documentation` или
+`test_fixture`, не печатает совпавшее значение, считает credential-like
+совпадения blocker, а личные абсолютные пути — advisory. В GitHub Actions
+используется проверка текущей checkout-ревизии; полный history scan выполняется
+локально до первой публикации, поскольку CI checkout намеренно имеет
+`fetch-depth: 1`.
+
+Проверка от 2026-11-04 охватила 105 текущих publishable-файлов и 222 уникальных
+blob в достижимой истории. Блокирующих совпадений не найдено. Зафиксировано 19
+предупреждений об абсолютных `/home/...` путях: 9 в текущем дереве и 10
+исторических; это документация, исторический генератор evidence и тестовая
+фикстура, а не credential-значения. Сканер отдельно проверяет legacy и scoped
+OpenAI-подобные формы `sk-`, `sk-proj-`, `sk-svcacct-`, `sk-admin-`, включая
+URL-safe символы `-` и `_`; тесты используют только синтетические значения и
+подтверждают, что совпавшее значение не попадает в вывод.
+
+Отдельная инвентаризация игнорируемой локальной области обнаружила семь
+лабораторных `private.pem` только внутри `.local/keys/`; все имеют mode `0600` и
+не входят в publishable tree. `.env` и credential-named файлов в достижимой
+Git-истории нет; единственный исторический `.pem` — разрешённый публичный
+`trust/public.pem`. Большие наборы, wheels, releases и raw evidence находятся в
+игнорируемых каталогах и не являются кандидатами на Git-публикацию.
 
 ## Что показал аудит публикации
 
@@ -79,3 +104,8 @@ SBOM/license review по upstream-источникам. Текущий Git-пл�
   не обнаруживает dishonest trusted builder.
 - Ubuntu runner проверяет Linux/Python 3.12 путь; Fedora desktop UI, Docker и
   большие внешние datasets в минимальный CI намеренно не входят.
+- `--history` охватывает объекты, достижимые из текущих Git refs (`--all`), но не
+  гарантирует проверку недостижимых/dangling objects, удалённых внешних refs,
+  содержимого архивов и бинарных форматов. Это regex/preflight, а не
+  доказательство отсутствия любого секрета; перед публикацией всё ещё нужны
+  GitHub secret scanning и ручной review.

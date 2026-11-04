@@ -2,6 +2,7 @@ from pathlib import Path
 import shutil
 import subprocess
 
+import pytest
 import yaml
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -29,8 +30,18 @@ def test_publication_audit_fails_without_printing_secret_value(tmp_path):
     secret='github_pat_'+'A'*30
     (repo/'notes.txt').write_text('credential='+secret+'\n')
     result=subprocess.run(['python3.12',str(repo/'scripts/publication-audit')],cwd=repo,capture_output=True,text=True,timeout=20)
-    assert result.returncode==1 and 'github_token: notes.txt' in result.stdout
+    assert result.returncode==1 and 'github_token: notes.txt' in result.stdout and '[current/source]' in result.stdout
     assert secret not in result.stdout and 'values suppressed' in result.stdout
+
+@pytest.mark.parametrize('prefix',('sk-','sk-proj-','sk-svcacct-','sk-admin-'))
+def test_publication_audit_rejects_openai_style_key_variants_without_disclosure(tmp_path,prefix):
+    repo=tmp_path/'repo'; (repo/'scripts').mkdir(parents=True); shutil.copyfile(ROOT/'scripts/publication-audit',repo/'scripts/publication-audit')
+    subprocess.run(['git','init','-q'],cwd=repo,check=True)
+    synthetic=prefix+('Ab_1-'*8)
+    (repo/'notes.txt').write_text('credential='+synthetic+'\n')
+    result=subprocess.run(['python3.12',str(repo/'scripts/publication-audit')],cwd=repo,capture_output=True,text=True,timeout=20)
+    assert result.returncode==1 and 'openai_style_key: notes.txt' in result.stdout
+    assert synthetic not in result.stdout and synthetic not in result.stderr and 'values suppressed' in result.stdout
 
 def test_publication_audit_rejects_tracked_symlink(tmp_path):
     repo=tmp_path/'repo'; (repo/'scripts').mkdir(parents=True); shutil.copyfile(ROOT/'scripts/publication-audit',repo/'scripts/publication-audit')
@@ -38,6 +49,24 @@ def test_publication_audit_rejects_tracked_symlink(tmp_path):
     (repo/'target.txt').write_text('benign\n'); (repo/'link.txt').symlink_to('target.txt')
     result=subprocess.run(['python3.12',str(repo/'scripts/publication-audit')],cwd=repo,capture_output=True,text=True,timeout=20)
     assert result.returncode==1 and 'tracked_symlink: link.txt' in result.stdout
+
+def test_publication_audit_scans_deleted_history_and_classifies_fixture(tmp_path):
+    repo=tmp_path/'repo'; (repo/'scripts').mkdir(parents=True); (repo/'tests').mkdir(); shutil.copyfile(ROOT/'scripts/publication-audit',repo/'scripts/publication-audit')
+    subprocess.run(['git','init','-q'],cwd=repo,check=True)
+    synthetic='sk-proj-'+('Z_9-'*8); fixture=repo/'tests/removed-fixture.txt'; fixture.write_text(synthetic+'\n')
+    subprocess.run(['git','add','.'],cwd=repo,check=True); subprocess.run(['git','-c','user.name=Test','-c','user.email=test@example.invalid','commit','-qm','fixture'],cwd=repo,check=True)
+    fixture.unlink(); subprocess.run(['git','add','-u'],cwd=repo,check=True); subprocess.run(['git','-c','user.name=Test','-c','user.email=test@example.invalid','commit','-qm','remove'],cwd=repo,check=True)
+    current=subprocess.run(['python3.12',str(repo/'scripts/publication-audit')],cwd=repo,capture_output=True,text=True,timeout=20)
+    history=subprocess.run(['python3.12',str(repo/'scripts/publication-audit'),'--history'],cwd=repo,capture_output=True,text=True,timeout=30)
+    assert current.returncode==0 and history.returncode==1
+    assert '[history/test_fixture] openai_style_key: tests/removed-fixture.txt' in history.stdout
+    assert synthetic not in history.stdout and synthetic not in history.stderr
+
+def test_publication_audit_reports_personal_path_as_advisory_not_secret(tmp_path):
+    repo=tmp_path/'repo'; (repo/'scripts').mkdir(parents=True); shutil.copyfile(ROOT/'scripts/publication-audit',repo/'scripts/publication-audit')
+    subprocess.run(['git','init','-q'],cwd=repo,check=True); (repo/'notes.md').write_text('example /home/example-user/project only\n')
+    result=subprocess.run(['python3.12',str(repo/'scripts/publication-audit')],cwd=repo,capture_output=True,text=True,timeout=20)
+    assert result.returncode==0 and 'advisory [current/documentation] personal_absolute_path: notes.md' in result.stdout
 
 def test_ci_security_demo_uses_ephemeral_keys_and_expected_fail_closed_cases():
     result=subprocess.run([str(ROOT/'.venv/bin/python'),str(ROOT/'scripts/ci-security-demo')],cwd=ROOT,capture_output=True,text=True,timeout=90)

@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
-"""Fail closed when the current tracked tree contains common publish hazards.
+"""Fail closed when publishable content contains common publish hazards.
 
 Only paths and hazard categories are printed; matching values are never logged.
-This complements, but does not replace, GitHub secret scanning or a human review.
+The default scans the current publishable tree; --history adds blobs reachable
+from Git refs. This complements, but does not replace, specialised secret
+scanning or a human review.
 """
 from __future__ import annotations
 
+import argparse
 from pathlib import Path
 import re
 import subprocess
@@ -20,33 +23,79 @@ PATTERNS={
     'aws_access_key':re.compile(rb'AKIA[0-9A-Z]{16}'),
     'github_token':re.compile(rb'(?:gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,})'),
     'slack_token':re.compile(rb'xox[baprs]-[A-Za-z0-9-]{10,}'),
-    'openai_style_key':re.compile(rb'sk-[A-Za-z0-9]{20,}'),
+    # Covers legacy and scoped forms such as sk-proj-, sk-svcacct- and
+    # sk-admin-.  Key bodies can contain URL-safe '-' and '_' characters.
+    'openai_style_key':re.compile(rb'sk-[A-Za-z0-9_-]{20,}'),
+    'credential_url':re.compile(rb'https?://[^\s/:]+:[^@\s]+@'),
+    'literal_credential_assignment':re.compile(rb'(?i)(?:password|passwd|api[_-]?key|access[_-]?token|auth[_-]?token|client[_-]?secret)\s*[:=]\s*["\'][^"\'\r\n]{8,}["\']'),
 }
+ADVISORIES={'personal_absolute_path':re.compile(rb'/home/[A-Za-z0-9._-]+/')}
 
 def tracked_files():
     # Include non-ignored prospective additions during the local pre-commit audit.
     result=subprocess.run(['git','-C',str(ROOT),'ls-files','-z','--cached','--others','--exclude-standard'],check=True,capture_output=True)
     return [ROOT/part.decode('utf-8') for part in result.stdout.split(b'\0') if part]
 
-def main():
-    paths=tracked_files(); findings=[]
+def classification(relative):
+    parts=Path(relative).parts
+    if parts and parts[0] in ('tests','experiments'): return 'test_fixture'
+    if parts and parts[0]=='docs' or str(relative).lower().endswith(('.md','.html')): return 'documentation'
+    return 'source'
+
+def inspect(raw,relative,findings,advisories,scope):
+    label=classification(relative)
+    for category,pattern in PATTERNS.items():
+        if pattern.search(raw): findings.add((scope,label,category,str(relative)))
+    for category,pattern in ADVISORIES.items():
+        if pattern.search(raw): advisories.add((scope,label,category,str(relative)))
+
+def inspect_path(relative,findings,scope):
+    path=Path(relative)
+    if path.name.lower() in FORBIDDEN_NAMES or path.suffix.lower() in FORBIDDEN_SUFFIXES:
+        if path!=ALLOWED_PUBLIC_KEY: findings.add((scope,classification(relative),'sensitive_or_generated_filename',str(relative)))
+
+def history_blobs():
+    result=subprocess.run(['git','-C',str(ROOT),'rev-list','--objects','--all'],check=True,capture_output=True,text=True)
+    paths_by_oid={}
+    for line in result.stdout.splitlines():
+        oid,separator,relative=line.partition(' ')
+        if not separator: continue
+        paths_by_oid.setdefault(oid,set()).add(relative)
+    for oid,relatives in paths_by_oid.items():
+        kind=subprocess.run(['git','-C',str(ROOT),'cat-file','-t',oid],check=True,capture_output=True,text=True).stdout.strip()
+        if kind!='blob': continue
+        raw=subprocess.run(['git','-C',str(ROOT),'cat-file','blob',oid],check=True,capture_output=True).stdout
+        yield tuple(sorted(relatives)),raw
+
+def main(argv=None):
+    parser=argparse.ArgumentParser(description='Scan publishable paths without printing matched values')
+    parser.add_argument('--history',action='store_true',help='also scan every unique blob reachable from all Git refs')
+    args=parser.parse_args(argv)
+    paths=tracked_files(); findings=set(); advisories=set()
     for path in paths:
         relative=path.relative_to(ROOT)
         if path.is_symlink():
-            findings.append(('tracked_symlink',str(relative))); continue
+            findings.add(('current',classification(relative),'tracked_symlink',str(relative))); continue
         if not path.is_file():
-            findings.append(('non_regular_tracked_path',str(relative))); continue
-        if path.stat().st_size>MAX_TRACKED_BYTES: findings.append(('large_tracked_file',str(relative)))
-        if (path.name.lower() in FORBIDDEN_NAMES or path.suffix.lower() in FORBIDDEN_SUFFIXES) and relative!=ALLOWED_PUBLIC_KEY:
-            findings.append(('sensitive_or_generated_filename',str(relative)))
+            findings.add(('current',classification(relative),'non_regular_tracked_path',str(relative))); continue
+        if path.stat().st_size>MAX_TRACKED_BYTES: findings.add(('current',classification(relative),'large_tracked_file',str(relative)))
+        inspect_path(relative,findings,'current')
         raw=path.read_bytes()
-        for category,pattern in PATTERNS.items():
-            if pattern.search(raw): findings.append((category,str(relative)))
+        inspect(raw,relative,findings,advisories,'current')
+    history_count=0
+    if args.history:
+        for relatives,raw in history_blobs():
+            history_count+=1
+            for relative in relatives:
+                inspect_path(relative,findings,'history'); inspect(raw,relative,findings,advisories,'history')
     if findings:
-        for category,path in sorted(set(findings)): print(f'publication-audit: {category}: {path}')
-        print(f'publication-audit: FAILED ({len(set(findings))} path/category finding(s); values suppressed)')
+        for scope,label,category,path in sorted(findings): print(f'publication-audit: blocker [{scope}/{label}] {category}: {path}')
+    for scope,label,category,path in sorted(advisories): print(f'publication-audit: advisory [{scope}/{label}] {category}: {path}')
+    if findings:
+        print(f'publication-audit: FAILED ({len(findings)} blocker(s), {len(advisories)} advisory item(s); values suppressed)')
         return 1
-    print(f'publication-audit: OK ({len(paths)} tracked files; values suppressed)')
+    suffix=f', {history_count} unique reachable history blobs' if args.history else ''
+    print(f'publication-audit: OK ({len(paths)} current publishable files{suffix}, {len(advisories)} advisory item(s); values suppressed)')
     return 0
 
 if __name__=='__main__': raise SystemExit(main())
