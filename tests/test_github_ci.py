@@ -50,6 +50,29 @@ def test_publication_audit_rejects_tracked_symlink(tmp_path):
     result=subprocess.run(['python3.12',str(repo/'scripts/publication-audit')],cwd=repo,capture_output=True,text=True,timeout=20)
     assert result.returncode==1 and 'tracked_symlink: link.txt' in result.stdout
 
+@pytest.mark.parametrize('name',('.env','.env.local','.env.production','.env.development.local'))
+def test_publication_audit_rejects_env_family(tmp_path,name):
+    repo=tmp_path/'repo'; (repo/'scripts').mkdir(parents=True); shutil.copyfile(ROOT/'scripts/publication-audit',repo/'scripts/publication-audit')
+    subprocess.run(['git','init','-q'],cwd=repo,check=True); (repo/name).write_text('PASSWORD=unquoted-example-value\n')
+    subprocess.run(['git','add','-f',name],cwd=repo,check=True)
+    result=subprocess.run(['python3.12',str(repo/'scripts/publication-audit')],cwd=repo,capture_output=True,text=True,timeout=20)
+    assert result.returncode==1 and f'sensitive_or_generated_filename: {name}' in result.stdout
+    assert 'unquoted-example-value' not in result.stdout and 'unquoted-example-value' not in result.stderr
+
+@pytest.mark.parametrize('name',('.env.example','.env.sample','.env.template'))
+def test_publication_audit_allows_explicit_env_templates(tmp_path,name):
+    repo=tmp_path/'repo'; (repo/'scripts').mkdir(parents=True); shutil.copyfile(ROOT/'scripts/publication-audit',repo/'scripts/publication-audit')
+    subprocess.run(['git','init','-q'],cwd=repo,check=True); (repo/name).write_text('SERVICE_URL=https://example.invalid\n')
+    result=subprocess.run(['python3.12',str(repo/'scripts/publication-audit')],cwd=repo,capture_output=True,text=True,timeout=20)
+    assert result.returncode==0,result.stdout+result.stderr
+
+def test_publication_audit_rejects_unquoted_credential_assignment_without_disclosure(tmp_path):
+    repo=tmp_path/'repo'; (repo/'scripts').mkdir(parents=True); shutil.copyfile(ROOT/'scripts/publication-audit',repo/'scripts/publication-audit')
+    subprocess.run(['git','init','-q'],cwd=repo,check=True); value='synthetic-password-value'; (repo/'settings.txt').write_text('PASSWORD='+value+'\n')
+    result=subprocess.run(['python3.12',str(repo/'scripts/publication-audit')],cwd=repo,capture_output=True,text=True,timeout=20)
+    assert result.returncode==1 and 'credential_assignment: settings.txt' in result.stdout
+    assert value not in result.stdout and value not in result.stderr
+
 def test_publication_audit_scans_deleted_history_and_classifies_fixture(tmp_path):
     repo=tmp_path/'repo'; (repo/'scripts').mkdir(parents=True); (repo/'tests').mkdir(); shutil.copyfile(ROOT/'scripts/publication-audit',repo/'scripts/publication-audit')
     subprocess.run(['git','init','-q'],cwd=repo,check=True)
@@ -61,6 +84,17 @@ def test_publication_audit_scans_deleted_history_and_classifies_fixture(tmp_path
     assert current.returncode==0 and history.returncode==1
     assert '[history/test_fixture] openai_style_key: tests/removed-fixture.txt' in history.stdout
     assert synthetic not in history.stdout and synthetic not in history.stderr
+
+def test_publication_audit_history_keeps_old_name_for_renamed_identical_blob(tmp_path):
+    repo=tmp_path/'repo'; (repo/'scripts').mkdir(parents=True); shutil.copyfile(ROOT/'scripts/publication-audit',repo/'scripts/publication-audit')
+    subprocess.run(['git','init','-q'],cwd=repo,check=True); (repo/'.env.production').write_text('PUBLIC_SETTING=example\n')
+    identity=['-c','user.name=Test','-c','user.email=test@example.invalid']
+    subprocess.run(['git','add','.'],cwd=repo,check=True); subprocess.run(['git',*identity,'commit','-qm','env name'],cwd=repo,check=True)
+    subprocess.run(['git','mv','.env.production','notes.txt'],cwd=repo,check=True); subprocess.run(['git',*identity,'commit','-qm','rename'],cwd=repo,check=True)
+    current=subprocess.run(['python3.12',str(repo/'scripts/publication-audit')],cwd=repo,capture_output=True,text=True,timeout=20)
+    history=subprocess.run(['python3.12',str(repo/'scripts/publication-audit'),'--history'],cwd=repo,capture_output=True,text=True,timeout=30)
+    assert current.returncode==0,current.stdout+current.stderr
+    assert history.returncode==1 and '[history/source] sensitive_or_generated_filename: .env.production' in history.stdout
 
 def test_publication_audit_reports_personal_path_as_advisory_not_secret(tmp_path):
     repo=tmp_path/'repo'; (repo/'scripts').mkdir(parents=True); shutil.copyfile(ROOT/'scripts/publication-audit',repo/'scripts/publication-audit')

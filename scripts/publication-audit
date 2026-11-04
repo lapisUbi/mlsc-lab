@@ -17,6 +17,9 @@ ROOT=Path(__file__).resolve().parents[1]
 MAX_TRACKED_BYTES=1_000_000
 FORBIDDEN_SUFFIXES={'.key','.p12','.pfx','.pem','.sqlite','.db','.zip','.tar','.gz','.parquet','.skops','.pkl','.pickle'}
 FORBIDDEN_NAMES={'.env','id_rsa','id_ed25519'}
+# These names conventionally contain documented placeholders, not runtime
+# values. Every other .env.* name is blocked fail closed.
+ALLOWED_ENV_NAMES={'.env.example','.env.sample','.env.template'}
 ALLOWED_PUBLIC_KEY=Path('trust/public.pem')
 PATTERNS={
     'private_key':re.compile(rb'-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----'),
@@ -27,7 +30,11 @@ PATTERNS={
     # sk-admin-.  Key bodies can contain URL-safe '-' and '_' characters.
     'openai_style_key':re.compile(rb'sk-[A-Za-z0-9_-]{20,}'),
     'credential_url':re.compile(rb'https?://[^\s/:]+:[^@\s]+@'),
-    'literal_credential_assignment':re.compile(rb'(?i)(?:password|passwd|api[_-]?key|access[_-]?token|auth[_-]?token|client[_-]?secret)\s*[:=]\s*["\'][^"\'\r\n]{8,}["\']'),
+    'credential_assignment':re.compile(
+        rb'(?im)^[ \t]*(?:export[ \t]+)?'
+        rb'(?:password|passwd|api[_-]?key|access[_-]?token|auth[_-]?token|client[_-]?secret)'
+        rb'[ \t]*[:=][ \t]*(?:["\'][^"\'\r\n]+["\']|[^\s#"\'][^\s#]*)'
+    ),
 }
 ADVISORIES={'personal_absolute_path':re.compile(rb'/home/[A-Za-z0-9._-]+/')}
 
@@ -51,19 +58,28 @@ def inspect(raw,relative,findings,advisories,scope):
 
 def inspect_path(relative,findings,scope):
     path=Path(relative)
-    if path.name.lower() in FORBIDDEN_NAMES or path.suffix.lower() in FORBIDDEN_SUFFIXES:
+    name=path.name.lower()
+    forbidden_env=(name=='.env' or name.startswith('.env.')) and name not in ALLOWED_ENV_NAMES
+    if name in FORBIDDEN_NAMES or forbidden_env or path.suffix.lower() in FORBIDDEN_SUFFIXES:
         if path!=ALLOWED_PUBLIC_KEY: findings.add((scope,classification(relative),'sensitive_or_generated_filename',str(relative)))
 
 def history_blobs():
-    result=subprocess.run(['git','-C',str(ROOT),'rev-list','--objects','--all'],check=True,capture_output=True,text=True)
     paths_by_oid={}
-    for line in result.stdout.splitlines():
-        oid,separator,relative=line.partition(' ')
-        if not separator: continue
-        paths_by_oid.setdefault(oid,set()).add(relative)
+    commits=subprocess.run(['git','-C',str(ROOT),'rev-list','--all'],check=True,capture_output=True,text=True).stdout.splitlines()
+    for commit in commits:
+        tree=subprocess.run(
+            ['git','-C',str(ROOT),'ls-tree','-r','-z','--full-tree',commit],
+            check=True,capture_output=True,
+        ).stdout
+        for entry in tree.split(b'\0'):
+            if not entry: continue
+            metadata,separator,raw_path=entry.partition(b'\t')
+            fields=metadata.split()
+            if not separator or len(fields)!=3 or fields[1]!=b'blob': continue
+            oid=fields[2].decode('ascii')
+            relative=raw_path.decode('utf-8','surrogateescape')
+            paths_by_oid.setdefault(oid,set()).add(relative)
     for oid,relatives in paths_by_oid.items():
-        kind=subprocess.run(['git','-C',str(ROOT),'cat-file','-t',oid],check=True,capture_output=True,text=True).stdout.strip()
-        if kind!='blob': continue
         raw=subprocess.run(['git','-C',str(ROOT),'cat-file','blob',oid],check=True,capture_output=True).stdout
         yield tuple(sorted(relatives)),raw
 
