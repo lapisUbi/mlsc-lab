@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {"type": "integer", "const": 1},
+    "algorithms": {
+      "type": "array",
+      "items": {"enum": ["logistic_regression", "mlp_classifier"]},
+      "minItems": 1,
+      "maxItems": 2,
+      "uniqueItems": true
+    },
+    "promotion_algorithm": {"enum": ["logistic_regression", "mlp_classifier"]},
+    "sample_seed": {"type": "integer", "minimum": 0, "maximum": 2147483647},
+    "per_class": {"type": "integer", "minimum": 500, "maximum": 10000},
+    "minimum_f1_attack": {"type": "number", "minimum": 0, "maximum": 1},
+    "retrain_interval_hours": {"type": "integer", "minimum": 24, "maximum": 8760},
+    "schedule": {"type": "string", "const": "daily"}
+  },
+  "required": [
+    "schema_version",
+    "algorithms",
+    "promotion_algorithm",
+    "sample_seed",
+    "per_class",
+    "minimum_f1_attack",
+    "retrain_interval_hours",
+    "schedule"
+  ],
+  "allOf": [
+    {
+      "if": {"properties": {"promotion_algorithm": {"const": "logistic_regression"}}},
+      "then": {"properties": {"algorithms": {"contains": {"const": "logistic_regression"}}}}
+    },
+    {
+      "if": {"properties": {"promotion_algorithm": {"const": "mlp_classifier"}}},
+      "then": {"properties": {"algorithms": {"contains": {"const": "mlp_classifier"}}}}
+    }
+  ]
+}

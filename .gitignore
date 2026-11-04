@@ -11,6 +11,7 @@ results/raw/*
 results/reports/*
 results/workflows/*
 results/ui/*
+results/continuous-training/*
 !results/raw/.gitkeep
 !results/reports/.gitkeep
 policy/generated/

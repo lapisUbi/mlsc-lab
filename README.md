@@ -16,6 +16,21 @@ cd /home/lapis/Documents/Universität/Diploma/mlsc-lab
 ./mlsc mlflow      # локальный Tracking UI: http://127.0.0.1:5000
 ```
 
+Классификатор security logs также имеет отдельный настоящий локальный CT-путь:
+
+```sh
+./mlsc ct-init              # один раз: раздельные signer/consumer trust
+./mlsc ct-run --force       # первый реальный classification-only training cycle
+./mlsc ct-schedule-install  # persistent daily user timer, retraining раз в 168 часов
+./mlsc ct-status
+./mlsc ct-predict
+```
+
+Timer после сна выполняет пропущенную проверку, ведёт runs в MLflow, подписывает
+candidate и меняет активную версию только после существующего C2 gate. Регрессия
+не включена в timer и остаётся ручной. Архитектура, negative path и точные
+ограничения: [docs/CONTINUOUS_TRAINING_RU.md](docs/CONTINUOUS_TRAINING_RU.md).
+
 Длинные пути к ключам, policy, release и `.venv` для этих команд вводить не
 нужно. Каждый `workflow` создаёт новые каталоги, отдельный учебный ключ и новый
 MLflow run; старые результаты не перезаписываются. Подробное объяснение:

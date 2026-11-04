@@ -1,0 +1,141 @@
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+import csv
+import json
+
+import pytest
+
+from mlsc_lab import continuous_training as ct
+from mlsc_lab.ait_logs import FEATURES, train as train_ait
+from mlsc_lab.common import Infrastructure, digest, sha, source_state, write_json
+
+
+def _candidate_training(root, algorithm, release_id):
+    sample = root / 'sample.csv'
+    index = root / 'sample-index.json'
+    record = root / 'dataset-record.json'
+    root.mkdir(parents=True, exist_ok=True)
+    rows = []
+    selected = []
+    for number in range(800):
+        target = number % 2
+        base = 10 + target * 100
+        features = [base + (number % 7) + offset for offset in range(10)]
+        group_id = number
+        rows.append([*features, target, group_id])
+        selected.append({'line': number + 1, 'raw_sha256': sha(str(rows[-1]).encode()), 'group_sha256': sha(f'group-{number}'.encode()), 'target': target})
+    with sample.open('x', newline='', encoding='ascii') as stream:
+        writer = csv.writer(stream, lineterminator='\n')
+        writer.writerow([*FEATURES, 'target', 'group_id'])
+        writer.writerows(rows)
+    write_json(index, {'schema_version': 1, 'member': 'test', 'selected': selected}, exclusive=True)
+    write_json(record, {
+        'schema_version': 1,
+        'acquisition': {'status': 'verified_official_file'},
+        'sampling': {'seed': 20261103},
+        'sample_sha256': digest(sample),
+        'index_file': index.name,
+        'index_sha256': digest(index),
+    }, exclusive=True)
+    return train_ait(sample, record, root / algorithm, algorithm, model_id=ct.MODEL_ID, release_id=release_id)
+
+
+@pytest.fixture
+def ct_lab(tmp_path, monkeypatch):
+    state = tmp_path / 'state'
+    archive = tmp_path / 'archive.zip'
+    acquisition = tmp_path / 'acquisition.json'
+    archive.write_bytes(b'test fixture')
+    acquisition.write_text('{}')
+    monkeypatch.setattr(ct, 'verify_ait', lambda *_: {'status': 'verified_test_fixture'})
+    initialized = ct.initialize(state, archive, acquisition)
+    primary = _candidate_training(state / 'candidates/primary', 'mlp_classifier', 'ct-primary')
+    alternate = _candidate_training(state / 'candidates/alternate', 'logistic_regression', 'ct-alternate')
+    dataset = {'acquisition': {'archive_sha256': ct.AIT_SHA256}, 'sample_sha256': digest(state / 'candidates/primary/sample.csv')}
+    monkeypatch.setattr(ct, '_train_candidates', lambda *_args, **_kwargs: (dataset, {'logistic_regression': alternate, 'mlp_classifier': primary}))
+    def run_paths(run_id):
+        base = state / 'runs' / run_id
+        result = base / 'result'
+        result.mkdir(parents=True)
+        return base / 'data', base / 'build', base / 'artifacts', result
+    monkeypatch.setattr(ct, '_training_paths', run_paths)
+    monkeypatch.setattr(ct, 'log_run', lambda experiment, name, params, metrics, tags, artifacts: {'run_id': name + '-test', 'experiment_id': 'test'})
+    return state, archive, acquisition, initialized
+
+
+def test_real_repeating_ct_positive_not_due_and_tamper_retains_active(ct_lab):
+    state, archive, acquisition, _ = ct_lab
+    positive = ct.run(state, archive, acquisition, force=True)
+    assert positive['status'] == 'activated' and positive['exit_code'] == 0, positive['activation']
+    assert positive['classification_only'] and not positive['regression_started']
+    active = json.loads((state / 'consumer/active.json').read_text())
+    repeat = ct.run(state, archive, acquisition)
+    assert repeat['status'] == 'not_due' and repeat['active_reverification']['activated']
+    negative = ct.run(state, archive, acquisition, force=True, simulate_tamper=True)
+    assert negative['status'] == 'rejected' and negative['exit_code'] == 2
+    assert negative['activation']['attempt']['reason'] == 'SIGNATURE_OR_INTEGRITY_INVALID'
+    assert negative['active_unchanged_on_rejection']
+    assert json.loads((state / 'consumer/active.json').read_text()) == active
+    prediction = ct.predict(state)
+    assert prediction['status'] == 'success'
+    assert prediction['prediction']['release_id'] == active['release_id']
+
+
+def test_infrastructure_failure_is_not_reported_as_rejection(ct_lab, monkeypatch):
+    state, archive, acquisition, _ = ct_lab
+    positive = ct.run(state, archive, acquisition, force=True)
+    active = json.loads((state / 'consumer/active.json').read_text())
+    monkeypatch.setattr(ct.ActiveModel, 'activate', lambda *_args, **_kwargs: {
+        'activated': False,
+        'attempt': {'outcome': 'infrastructure_failure', 'reason': 'BACKEND_UNAVAILABLE_OR_TIMEOUT', 'release_sha256': None},
+        'active': None,
+    })
+    failed = ct.run(state, archive, acquisition, force=True)
+    assert positive['status'] == 'activated'
+    assert failed['status'] == 'infrastructure_failure' and failed['exit_code'] == 1
+    assert not failed['active_unchanged_on_rejection']
+    assert json.loads((state / 'consumer/active.json').read_text()) == active
+
+
+def test_due_time_proves_recurring_trigger():
+    config = {'retrain_interval_hours': 168}
+    now = datetime.now(timezone.utc)
+    active = {'activated_utc': (now - timedelta(hours=169)).isoformat()}
+    assert ct._next_due(active, config) < now
+    active['activated_utc'] = (now - timedelta(hours=1)).isoformat()
+    assert ct._next_due(active, config) > now
+
+
+def test_trust_change_requires_explicit_reinitialization(ct_lab):
+    state, archive, acquisition, _ = ct_lab
+    trust_path = state / 'consumer/trust.json'
+    trust = json.loads(trust_path.read_text())
+    trust['source_tree_sha256'] = '0' * 64
+    write_json(trust_path, trust)
+    with pytest.raises(Infrastructure, match='CT_TRUST_CONFIGURATION_MISMATCH'):
+        ct._trusted(ct._paths(state), archive, acquisition)
+
+
+def test_systemd_units_are_persistent_and_classification_only(ct_lab, tmp_path, monkeypatch):
+    state, *_ = ct_lab
+    calls = []
+    class Result:
+        returncode = 0
+        stdout = 'enabled\n'
+        stderr = ''
+    monkeypatch.setattr(ct, '_systemctl', lambda *args, **kwargs: calls.append(args) or Result())
+    monkeypatch.setattr(ct, 'schedule_status', lambda: {'enabled': {'returncode': 0, 'value': 'enabled'}, 'active': {'returncode': 0, 'value': 'active'}})
+    result = ct.install_schedule(state, tmp_path / 'config', enable=True)
+    service = Path(result['service']).read_text()
+    timer = Path(result['timer']).read_text()
+    assert 'ExecStart=' in service and 'ct-run' in service and 'regression' not in service.lower()
+    assert 'OnCalendar=daily' in timer and 'Persistent=true' in timer and 'RandomizedDelaySec=15m' in timer
+    assert calls == [('daemon-reload',), ('enable', '--now', 'mlsc-ct.timer')]
+
+
+def test_current_ct_config_is_valid_and_weekly_under_daily_check():
+    config = ct._config()
+    assert config['schedule'] == 'daily'
+    assert config['retrain_interval_hours'] == 168
+    assert config['promotion_algorithm'] in config['algorithms']
+    assert source_state()['tree_sha256']

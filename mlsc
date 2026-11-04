@@ -14,10 +14,15 @@ COMMANDS={
     'serve':['-m','mlsc_lab.workflow','serve'],
     'mlflow':['-m','mlsc_lab.workflow','mlflow'],
     'doctor':['-m','mlsc_lab','doctor'],
+    'ct-init':['-m','mlsc_lab.continuous_training','init'],
+    'ct-run':['-m','mlsc_lab.continuous_training','run'],
+    'ct-status':['-m','mlsc_lab.continuous_training','status'],
+    'ct-predict':['-m','mlsc_lab.continuous_training','predict'],
+    'ct-schedule-install':['-m','mlsc_lab.continuous_training','install-schedule'],
 }
 
 def usage():
-    print('Usage: ./mlsc setup|workflow|ui|regression-ui|regression-check|serve|mlflow|demo|test|docker|doctor')
+    print('Usage: ./mlsc setup|workflow|ui|regression-ui|regression-check|serve|mlflow|ct-init|ct-run|ct-status|ct-predict|ct-schedule-install|demo|test|docker|doctor')
     print('  setup     install hash-pinned project dependencies')
     print('  workflow  regression + security classification + signing + tracking')
     print('  ui        open the latest prepared security demo on 127.0.0.1:8765')
@@ -25,6 +30,11 @@ def usage():
     print('  regression-check verify and run the latest signed Auto MPG release')
     print('  serve     active verified-model prediction demo on 127.0.0.1:8766')
     print('  mlflow    start local Tracking UI on 127.0.0.1:5000')
+    print('  ct-init   one-time classification CT trust initialization')
+    print('  ct-run    run one due/forced classification CT cycle; regression is not started')
+    print('  ct-status show active classifier, last CT result, and user timer status')
+    print('  ct-predict reverify and use the accepted CT classifier')
+    print('  ct-schedule-install install and enable the persistent daily user timer')
 
 def main():
     command=sys.argv[1] if len(sys.argv)>1 else 'help'; extra=sys.argv[2:]
