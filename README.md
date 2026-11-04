@@ -21,6 +21,11 @@ cd /home/lapis/Documents/Universität/Diploma/mlsc-lab
 MLflow run; старые результаты не перезаписываются. Подробное объяснение:
 [docs/WORKFLOW_RU.md](docs/WORKFLOW_RU.md).
 
+Минимальный GitHub Actions CI подготовлен локально, но ещё не опубликован:
+[docs/GITHUB_CI_RU.md](docs/GITHUB_CI_RU.md). Он запускает полный test suite и
+реальное signing/admission smoke с эфемерными CI-only ключами; repository secrets
+и production/local trust не используются.
+
 Workflow отдельно подписывает AIT classifiers и Auto MPG Ridge. Обе ветви проходят
 одинаковую последовательность защищённого staging, проверки подписи и policy до
 загрузки, но имеют разные строгие JSON-схемы и allowlist сериализованных типов.

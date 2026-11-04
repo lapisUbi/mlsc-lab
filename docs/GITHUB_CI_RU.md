@@ -1,0 +1,81 @@
+# Минимальный настоящий GitHub CI
+
+## Что подготовлено
+
+`.github/workflows/ci.yml` выполняется для `push`, `pull_request` и ручного
+`workflow_dispatch`. Он:
+
+1. получает только проверяемую ревизию с `persist-credentials: false`;
+2. использует Python 3.12;
+3. проверяет текущее tracked-дерево на частые секреты, приватные ключи,
+   сгенерированные бинарные артефакты и файлы больше 1 MB;
+4. устанавливает только hash-pinned binary dependencies из `requirements.lock`;
+5. запускает полный `scripts/test`;
+6. создаёт временную CI-only key pair, реально подписывает release и проверяет
+   E1 legitimate, E2 model replacement, E5 missing signature и E7 signed wrong
+   dataset provenance в C2;
+7. подтверждает ожидаемые outcome/reason, `loader_called` и удаление временного
+   каталога с ключами.
+
+Workflow не получает repository secrets, не использует production/local trust,
+не загружает artifacts и имеет только `contents: read`. Используется
+`pull_request`, а не `pull_request_target`. Официальные `actions/checkout` и
+`actions/setup-python` закреплены полными commit SHA, как рекомендует GitHub:
+<https://docs.github.com/en/actions/reference/security/secure-use>.
+
+## Локальная проверка перед первой загрузкой
+
+```sh
+python3.12 scripts/publication-audit
+scripts/bootstrap
+scripts/test
+.venv/bin/python scripts/ci-security-demo
+```
+
+`scripts/publication-audit` не печатает найденные значения. Это узкий
+fail-closed preflight текущего tracked tree, а не замена GitHub secret scanning,
+специализированного scanner и ручного review.
+
+## Что показал аудит публикации
+
+На проверенной ревизии:
+
+- committed private keys, credential tokens, datasets, archives, `.skops`,
+  pickle, SQLite и другие сгенерированные бинарные артефакты не найдены;
+- самый большой blob в истории меньше 53 KB, Git object store меньше 2 MB;
+- `.local/`, `data/`, `build/`, `artifacts/`, generated policy и raw results
+  игнорируются;
+- `crypto.py` генерирует ключи во время запуска; ключевой материал в исходнике
+  не хранится;
+- tracked `trust/public.pem` является только публичным проверочным ключом;
+- файл лицензии для собственного исходного кода отсутствует;
+- Git author metadata содержит персональные имя/email;
+- старые commits документации содержат абсолютные локальные пути пользователя.
+
+Последние два пункта остаются в Git-истории даже после исправления HEAD. История
+не переписывалась. До будущего push владелец должен явно выбрать как минимум:
+
+- private repository с осознанной передачей этой metadata; либо
+- отдельный sanitised one-commit export без старой истории и без персональных
+  путей/author email.
+
+Добавление open-source лицензии — отдельное юридическое решение владельца; CI
+не выбирает лицензию автоматически.
+
+В `requirements.lock` зафиксировано 118 установленных Python distributions.
+Локальная metadata-проверка не нашла стандартное поле/Classifier лицензии у 62
+из них; это не означает отсутствие лицензии, но означает, что перед
+перераспределением wheels или сборкой публичного дистрибутива нужен отдельный
+SBOM/license review по upstream-источникам. Текущий Git-план публикует lock-файл,
+а не сами wheels. Auto MPG документирован как CC BY 4.0; AIT-LDS данные в Git не
+включены, а условия/citation записаны отдельно в workflow-документации.
+
+## Точные ограничения
+
+- Workflow подготовлен и проверяется локально, но ещё ни разу не исполнялся на
+  GitHub-hosted runner: remote и GitHub repository отсутствуют.
+- Никакой repository не создавался и никакой код не загружался.
+- CI демонстрирует integrity/admission, но не доказывает безопасность весов и
+  не обнаруживает dishonest trusted builder.
+- Ubuntu runner проверяет Linux/Python 3.12 путь; Fedora desktop UI, Docker и
+  большие внешние datasets в минимальный CI намеренно не входят.

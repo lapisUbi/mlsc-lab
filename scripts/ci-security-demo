@@ -1,0 +1,49 @@
+#!/usr/bin/env python3
+"""Real signing/admission smoke with an ephemeral CI-only key pair."""
+from __future__ import annotations
+
+from pathlib import Path
+import json
+import os
+import shutil
+import tempfile
+
+from mlsc_lab.common import ROOT
+from mlsc_lab.consumer import consume
+from mlsc_lab.fixtures import prepare
+from mlsc_lab.mutation import mutate
+
+EXPECTED={
+    'E1':('success','ALLOWED',True),
+    'E2':('admission_rejection','SIGNATURE_OR_INTEGRITY_INVALID',False),
+    'E5':('admission_rejection','SIGNATURE_MISSING',False),
+    'E7':('admission_rejection','POLICY_DATASET',False),
+}
+
+def observation(result): return result['outcome'],result['reason'],result['loader_called']
+
+def main():
+    temporary_path=None; summary={}
+    with tempfile.TemporaryDirectory(prefix='mlsc-ci-') as directory:
+        temporary_path=Path(directory); os.chmod(temporary_path,0o700)
+        private=temporary_path/'ci-only/private.pem'; public=temporary_path/'ci-only/public.pem'
+        fixtures=prepare(temporary_path/'fixtures',private,public)
+        if private.is_relative_to(ROOT) or public.is_relative_to(ROOT): raise RuntimeError('CI_KEY_NOT_EPHEMERAL')
+        request=ROOT/'configs/request.json'; policy=fixtures/'policies/current.json'
+
+        cases={'E1':fixtures/'templates/base'}
+        tampered=temporary_path/'cases/E2'; shutil.copytree(fixtures/'templates/base',tampered); mutate(tampered,'model',fixtures/'training/alternate/model.skops'); cases['E2']=tampered
+        missing=temporary_path/'cases/E5'; shutil.copytree(fixtures/'templates/base',missing); mutate(missing,'missing'); cases['E5']=missing
+        cases['E7']=fixtures/'templates/dataset'
+
+        for name,release in cases.items():
+            result=consume(release,public,policy,request,temporary_path/'staging'/name,mode='C2')
+            actual=observation(result); expected=EXPECTED[name]
+            summary[name]={'outcome':actual[0],'reason':actual[1],'loader_called':actual[2],'matched':actual==expected}
+        if not all(item['matched'] for item in summary.values()): raise RuntimeError('CI_ADMISSION_EXPECTATION_MISMATCH')
+        if not private.is_file() or private.stat().st_mode & 0o077: raise RuntimeError('CI_PRIVATE_KEY_PERMISSIONS')
+    if temporary_path is None or temporary_path.exists(): raise RuntimeError('CI_TEMPORARY_KEYS_NOT_REMOVED')
+    print(json.dumps({'status':'verified','key_scope':'ephemeral_ci_only','production_trust_used':False,'cases':summary},sort_keys=True))
+    return 0
+
+if __name__=='__main__': raise SystemExit(main())

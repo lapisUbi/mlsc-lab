@@ -1,0 +1,52 @@
+#!/usr/bin/env python3
+"""Fail closed when the current tracked tree contains common publish hazards.
+
+Only paths and hazard categories are printed; matching values are never logged.
+This complements, but does not replace, GitHub secret scanning or a human review.
+"""
+from __future__ import annotations
+
+from pathlib import Path
+import re
+import subprocess
+
+ROOT=Path(__file__).resolve().parents[1]
+MAX_TRACKED_BYTES=1_000_000
+FORBIDDEN_SUFFIXES={'.key','.p12','.pfx','.pem','.sqlite','.db','.zip','.tar','.gz','.parquet','.skops','.pkl','.pickle'}
+FORBIDDEN_NAMES={'.env','id_rsa','id_ed25519'}
+ALLOWED_PUBLIC_KEY=Path('trust/public.pem')
+PATTERNS={
+    'private_key':re.compile(rb'-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----'),
+    'aws_access_key':re.compile(rb'AKIA[0-9A-Z]{16}'),
+    'github_token':re.compile(rb'(?:gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,})'),
+    'slack_token':re.compile(rb'xox[baprs]-[A-Za-z0-9-]{10,}'),
+    'openai_style_key':re.compile(rb'sk-[A-Za-z0-9]{20,}'),
+}
+
+def tracked_files():
+    # Include non-ignored prospective additions during the local pre-commit audit.
+    result=subprocess.run(['git','-C',str(ROOT),'ls-files','-z','--cached','--others','--exclude-standard'],check=True,capture_output=True)
+    return [ROOT/part.decode('utf-8') for part in result.stdout.split(b'\0') if part]
+
+def main():
+    paths=tracked_files(); findings=[]
+    for path in paths:
+        relative=path.relative_to(ROOT)
+        if path.is_symlink():
+            findings.append(('tracked_symlink',str(relative))); continue
+        if not path.is_file():
+            findings.append(('non_regular_tracked_path',str(relative))); continue
+        if path.stat().st_size>MAX_TRACKED_BYTES: findings.append(('large_tracked_file',str(relative)))
+        if (path.name.lower() in FORBIDDEN_NAMES or path.suffix.lower() in FORBIDDEN_SUFFIXES) and relative!=ALLOWED_PUBLIC_KEY:
+            findings.append(('sensitive_or_generated_filename',str(relative)))
+        raw=path.read_bytes()
+        for category,pattern in PATTERNS.items():
+            if pattern.search(raw): findings.append((category,str(relative)))
+    if findings:
+        for category,path in sorted(set(findings)): print(f'publication-audit: {category}: {path}')
+        print(f'publication-audit: FAILED ({len(set(findings))} path/category finding(s); values suppressed)')
+        return 1
+    print(f'publication-audit: OK ({len(paths)} tracked files; values suppressed)')
+    return 0
+
+if __name__=='__main__': raise SystemExit(main())
