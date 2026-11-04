@@ -21,6 +21,10 @@ FORBIDDEN_NAMES={'.env','id_rsa','id_ed25519'}
 # values. Every other .env.* name is blocked fail closed.
 ALLOWED_ENV_NAMES={'.env.example','.env.sample','.env.template'}
 ALLOWED_PUBLIC_KEY=Path('trust/public.pem')
+CREDENTIAL_NAME=(
+    rb'(?:[a-z0-9]+[_-])*'
+    rb'(?:password|passwd|api[_-]?key|access[_-]?token|auth[_-]?token|client[_-]?secret)'
+)
 PATTERNS={
     'private_key':re.compile(rb'-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----'),
     'aws_access_key':re.compile(rb'AKIA[0-9A-Z]{16}'),
@@ -32,8 +36,14 @@ PATTERNS={
     'credential_url':re.compile(rb'https?://[^\s/:]+:[^@\s]+@'),
     'credential_assignment':re.compile(
         rb'(?im)^[ \t]*(?:export[ \t]+)?'
-        rb'(?:password|passwd|api[_-]?key|access[_-]?token|auth[_-]?token|client[_-]?secret)'
+        +CREDENTIAL_NAME+
         rb'[ \t]*[:=][ \t]*(?:["\'][^"\'\r\n]+["\']|[^\s#"\'][^\s#]*)'
+    ),
+    # Preserve detection inside source lines such as function arguments while
+    # avoiding ordinary password=None API calls and short code expressions.
+    # Eight characters preserves the previous quoted-literal rule.
+    'embedded_quoted_credential_assignment':re.compile(
+        rb'(?i)'+CREDENTIAL_NAME+rb'\s*[:=]\s*["\'][^"\'\r\n]{8,}["\']'
     ),
 }
 ADVISORIES={'personal_absolute_path':re.compile(rb'/home/[A-Za-z0-9._-]+/')}
@@ -79,6 +89,22 @@ def history_blobs():
             oid=fields[2].decode('ascii')
             relative=raw_path.decode('utf-8','surrogateescape')
             paths_by_oid.setdefault(oid,set()).add(relative)
+    # rev-list above provides commit ancestry. This second inventory adds
+    # blobs reachable directly from refs (for example a tag pointing to a blob
+    # or tree), which are not necessarily members of any reachable commit.
+    reachable=subprocess.run(
+        ['git','-C',str(ROOT),'rev-list','--objects','--all'],
+        check=True,capture_output=True,text=True,
+    ).stdout.splitlines()
+    for line in reachable:
+        oid,separator,relative=line.partition(' ')
+        kind=subprocess.run(
+            ['git','-C',str(ROOT),'cat-file','-t',oid],
+            check=True,capture_output=True,text=True,
+        ).stdout.strip()
+        if kind!='blob': continue
+        display_path=relative if separator and relative else f'@ref-object/{oid[:12]}'
+        paths_by_oid.setdefault(oid,set()).add(display_path)
     for oid,relatives in paths_by_oid.items():
         raw=subprocess.run(['git','-C',str(ROOT),'cat-file','blob',oid],check=True,capture_output=True).stdout
         yield tuple(sorted(relatives)),raw

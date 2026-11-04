@@ -68,9 +68,22 @@ def test_publication_audit_allows_explicit_env_templates(tmp_path,name):
 
 def test_publication_audit_rejects_unquoted_credential_assignment_without_disclosure(tmp_path):
     repo=tmp_path/'repo'; (repo/'scripts').mkdir(parents=True); shutil.copyfile(ROOT/'scripts/publication-audit',repo/'scripts/publication-audit')
-    subprocess.run(['git','init','-q'],cwd=repo,check=True); value='synthetic-password-value'; (repo/'settings.txt').write_text('PASSWORD='+value+'\n')
+    subprocess.run(['git','init','-q'],cwd=repo,check=True); value='synthetic-password-value'; name='PASS'+'WORD'; (repo/'settings.txt').write_text(name+'='+value+'\n')
     result=subprocess.run(['python3.12',str(repo/'scripts/publication-audit')],cwd=repo,capture_output=True,text=True,timeout=20)
     assert result.returncode==1 and 'credential_assignment: settings.txt' in result.stdout
+    assert value not in result.stdout and value not in result.stderr
+
+@pytest.mark.parametrize('embedded', (False,True))
+def test_publication_audit_rejects_prefixed_and_embedded_quoted_assignments(tmp_path,embedded):
+    repo=tmp_path/'repo'; (repo/'scripts').mkdir(parents=True); shutil.copyfile(ROOT/'scripts/publication-audit',repo/'scripts/publication-audit')
+    subprocess.run(['git','init','-q'],cwd=repo,check=True); value='synthetic-'+('quoted-'*2)+'value'
+    if embedded:
+        name='pass'+'word'; payload='connect('+name+'="'+value+'")\n'; expected='embedded_quoted_credential_assignment'
+    else:
+        name='db_'+'password'; payload=name+'='+value+'\n'; expected='credential_assignment'
+    (repo/'settings.py').write_text(payload)
+    result=subprocess.run(['python3.12',str(repo/'scripts/publication-audit')],cwd=repo,capture_output=True,text=True,timeout=20)
+    assert result.returncode==1 and f'{expected}: settings.py' in result.stdout
     assert value not in result.stdout and value not in result.stderr
 
 def test_publication_audit_scans_deleted_history_and_classifies_fixture(tmp_path):
@@ -95,6 +108,17 @@ def test_publication_audit_history_keeps_old_name_for_renamed_identical_blob(tmp
     history=subprocess.run(['python3.12',str(repo/'scripts/publication-audit'),'--history'],cwd=repo,capture_output=True,text=True,timeout=30)
     assert current.returncode==0,current.stdout+current.stderr
     assert history.returncode==1 and '[history/source] sensitive_or_generated_filename: .env.production' in history.stdout
+
+def test_publication_audit_scans_blob_referenced_directly_by_tag(tmp_path):
+    repo=tmp_path/'repo'; (repo/'scripts').mkdir(parents=True); shutil.copyfile(ROOT/'scripts/publication-audit',repo/'scripts/publication-audit')
+    subprocess.run(['git','init','-q'],cwd=repo,check=True); secret='sk-' + ('Direct_9-'*4)
+    oid=subprocess.run(['git','hash-object','-w','--stdin'],cwd=repo,input=secret+'\n',capture_output=True,text=True,check=True).stdout.strip()
+    subprocess.run(['git','tag','blob-secret',oid],cwd=repo,check=True)
+    current=subprocess.run(['python3.12',str(repo/'scripts/publication-audit')],cwd=repo,capture_output=True,text=True,timeout=20)
+    history=subprocess.run(['python3.12',str(repo/'scripts/publication-audit'),'--history'],cwd=repo,capture_output=True,text=True,timeout=30)
+    assert current.returncode==0,current.stdout+current.stderr
+    assert history.returncode==1 and '[history/source] openai_style_key: @ref-object/' in history.stdout
+    assert secret not in history.stdout and secret not in history.stderr
 
 def test_publication_audit_reports_personal_path_as_advisory_not_secret(tmp_path):
     repo=tmp_path/'repo'; (repo/'scripts').mkdir(parents=True); shutil.copyfile(ROOT/'scripts/publication-audit',repo/'scripts/publication-audit')
