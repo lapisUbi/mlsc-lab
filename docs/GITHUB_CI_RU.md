@@ -23,6 +23,17 @@ Workflow не получает repository secrets, не использует pro
 `actions/setup-python` закреплены полными commit SHA, как рекомендует GitHub:
 <https://docs.github.com/en/actions/reference/security/secure-use>.
 
+## Фактический hosted run
+
+Приватный repository: <https://github.com/lapisUbi/mlsc-lab>. Default branch —
+`feature/linux-cli-live-demo`; первый push сохранил историю и commit
+`ca0ce54b84b98d3a755e7abd166afa2fa1f20281`. GitHub Actions run
+[`41789652656`](https://github.com/lapisUbi/mlsc-lab/actions/runs/41789652656)
+завершился `success` за 1 мин 54 с. Успешны publication audit, hash-pinned
+install, `scripts/test` (248 passed, 1 optional environment-dependent test
+skipped) и ephemeral-key admission demo E1/E2/E5/E7. Production/local trust и
+repository secrets в run не использовались.
+
 ## Локальная проверка перед первой загрузкой
 
 ```sh
@@ -88,11 +99,10 @@ Git-истории нет; единственный исторический `.p
 - старые commits документации содержат абсолютные локальные пути пользователя.
 
 Последние два пункта остаются в Git-истории даже после исправления HEAD. История
-не переписывалась. До будущего push владелец должен явно выбрать как минимум:
-
-- private repository с осознанной передачей этой metadata; либо
-- отдельный sanitised one-commit export без старой истории и без персональных
-  путей/author email.
+не переписывалась. Владелец явно выбрал private repository с сохранением этой
+metadata. Перед любой будущей публичной публикацией всё ещё нужен отдельный
+sanitised export или явно принятое решение раскрыть исторические пути и author
+email.
 
 Добавление open-source лицензии — отдельное юридическое решение владельца; CI
 не выбирает лицензию автоматически.
@@ -107,9 +117,9 @@ SBOM/license review по upstream-источникам. Текущий Git-пл�
 
 ## Точные ограничения
 
-- Workflow подготовлен и проверяется локально, но ещё ни разу не исполнялся на
-  GitHub-hosted runner: remote и GitHub repository отсутствуют.
-- Никакой repository не создавался и никакой код не загружался.
+- Проверен один GitHub-hosted push run на Ubuntu 24.04; это не доказывает работу
+  на других hosted images или будущих версиях зависимостей.
+- Repository приватный; публичная публикация не выполнялась.
 - CI демонстрирует integrity/admission, но не доказывает безопасность весов и
   не обнаруживает dishonest trusted builder.
 - Ubuntu runner проверяет Linux/Python 3.12 путь; Fedora desktop UI, Docker и
