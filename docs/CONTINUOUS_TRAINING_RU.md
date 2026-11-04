@@ -63,6 +63,7 @@ cd /home/lapis/Documents/Universität/Diploma/mlsc-lab
 ./mlsc ct-predict
 ./mlsc ct-schedule-install
 ./mlsc ct-status
+./mlsc ct-serve
 ```
 
 `ct-schedule-install` устанавливает только два user unit:
@@ -90,6 +91,33 @@ settings. Фактический статус проверяется по пол
 10. Оба training run и admission outcome пишутся в эксперимент
     `mlsc-lab-continuous-training` локального MLflow.
 11. Только после успеха атомарно меняется `consumer/active.json`.
+
+## Доставка в работающий consumer
+
+```sh
+./mlsc ct-serve
+# http://127.0.0.1:8768
+```
+
+Это отдельный loopback-only учебный сервис для CT, а не прежний fixture-based
+`./mlsc serve`. Он раз в две секунды читает атомарный `consumer/active.json`.
+При изменении pointer сервис не доверяет указанному в нём ключу: используется
+только заранее настроенный `.local/continuous-training/consumer/public.pem`, чей
+digest закреплён в trust record. Candidate копируется в новый private staging,
+проходит C2 и дополнительные pins CT (model, builder, source, archive dataset,
+algorithm, release ID/digest), после чего загружается из той же staged-копии.
+Только затем ссылка на модель в памяти меняется под lock.
+
+Если подпись, policy, pointer или инфраструктура дают ошибку, последняя успешно
+проверенная модель остаётся в памяти и продолжает отвечать. События доставки
+пишутся в `results/continuous-training/serving/delivery-events.jsonl`.
+Предсказания показывают release ID/digest реально активной версии; новая
+криптографическая проверка на каждый prediction не выполняется.
+
+Это лабораторная реализация, не production deployment: один локальный процесс,
+polling вместо registry/event bus, нет HA, rollout/canary, remote artifact store,
+KMS, аутентификации клиентов или внешнего alerting. Если процесс выключен, он
+применит последнее обновление только при следующем запуске.
 
 ## Наглядная демонстрация
 
@@ -138,6 +166,7 @@ failure.
 
 - `.local/continuous-training/last-run.json` — последний scheduled check;
 - `.local/continuous-training/consumer/active.json` — принятая версия;
+- `results/continuous-training/serving/delivery-events.jsonl` — попытки доставки в работающий consumer;
 - `results/continuous-training/ct-*/manifest.json` — immutable run evidence;
 - `.local/mlflow/mlflow.db` — training runs, metrics и admission tags;
 - `journalctl --user -u mlsc-ct.service` — scheduler logs;

@@ -1,13 +1,19 @@
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import csv
+import http.client
 import json
+import shutil
+import threading
+import time
 
 import numpy as np
 import pytest
 
 from mlsc_lab import continuous_training as ct
 from mlsc_lab import classification_attack_demo as attack_demo
+from mlsc_lab.ct_serving import CTServingState, Server
+from mlsc_lab.mutation import mutate
 from mlsc_lab.ait_logs import FEATURES, train as train_ait
 from mlsc_lab.common import Infrastructure, digest, sha, source_state, write_json
 
@@ -196,6 +202,79 @@ def test_measured_classifier_substitution_c0_vs_c2_retains_active(ct_lab, tmp_pa
     assert json.loads((state / 'consumer/active.json').read_text()) == active
     report = Path(tmp_path, 'results/continuous-training', result['run_id'], 'report.html').read_text()
     assert 'не вывод модели' in report
+
+
+def test_running_ct_consumer_applies_verified_update_and_rejects_tamper(ct_lab, tmp_path, monkeypatch):
+    state, archive, acquisition, _ = ct_lab
+    first = ct.run(state, archive, acquisition, force=True)
+    serving = CTServingState(state, tmp_path / 'serving-staging', tmp_path / 'serving-events')
+    serving.start_watch(0.1)
+    first_active = serving.status()['active']
+    assert first['status'] == 'activated' and first_active['release_id'] == first['active_after']['release_id']
+    server = Server(('127.0.0.1', 0), serving)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    connection = http.client.HTTPConnection('127.0.0.1', server.server_port, timeout=5)
+    connection.request('GET', '/', headers={'Host': f'127.0.0.1:{server.server_port}'})
+    response = connection.getresponse()
+    assert response.status == 200 and 'CT → MLSC' in response.read().decode()
+    body = json.dumps({'action': 'status'})
+    connection.request('POST', '/api/action', body=body, headers={'Host': f'127.0.0.1:{server.server_port}', 'Content-Type': 'application/json', 'X-MLSC-CSRF': serving.csrf})
+    response = connection.getresponse()
+    assert response.status == 200 and json.loads(response.read())['ok']
+    connection.close(); server.shutdown(); server.server_close(); thread.join(timeout=5)
+
+    primary = _candidate_training(state / 'candidates/update-primary', 'mlp_classifier', 'ct-update-primary')
+    alternate = _candidate_training(state / 'candidates/update-alternate', 'logistic_regression', 'ct-update-alternate')
+    dataset = {'acquisition': {'archive_sha256': ct.AIT_SHA256}, 'sample_sha256': digest(state / 'candidates/update-primary/sample.csv')}
+    monkeypatch.setattr(ct, '_train_candidates', lambda *_args, **_kwargs: (dataset, {'logistic_regression': alternate, 'mlp_classifier': primary}))
+    second = ct.run(state, archive, acquisition, force=True)
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline and serving.status()['active']['release_id'] != second['active_after']['release_id']:
+        time.sleep(0.05)
+    second_active = serving.status()['active']
+    assert second['status'] == 'activated'
+    assert second_active['release_id'] == second['active_after']['release_id'] != first_active['release_id']
+    assert serving.action('predict')['prediction']['release_id'] == second_active['release_id']
+
+    original_pointer = json.loads((state / 'consumer/active.json').read_text())
+    tampered_release = state / 'tampered-delivery'
+    shutil.copytree(original_pointer['release'], tampered_release)
+    mutate(tampered_release, 'model', alternate / 'model.skops')
+    tampered_pointer = {**original_pointer, 'release': str(tampered_release), 'release_sha256': digest(tampered_release / 'payload/model.skops')}
+    ct._atomic_json(state / 'consumer/active.json', tampered_pointer)
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+        delivery = serving.status()['last_delivery']
+        if delivery and delivery['outcome'] == 'admission_rejection':
+            break
+        time.sleep(0.05)
+    delivery = serving.status()['last_delivery']
+    serving.stop_watch()
+    assert delivery['reason'] == 'SIGNATURE_OR_INTEGRITY_INVALID'
+    assert delivery['active_unchanged_on_failure']
+    assert serving.status()['active'] == second_active
+    assert serving.action('predict')['prediction']['release_id'] == second_active['release_id']
+
+    redirected_key = {**original_pointer, 'public_key': str(state / 'consumer/trust.json')}
+    ct._atomic_json(state / 'consumer/active.json', redirected_key)
+    key_result = serving.refresh(force=True)
+    assert key_result['outcome'] == 'infrastructure_failure'
+    assert key_result['reason'] == 'CT_ACTIVE_POINTER_TRUST_REDIRECT'
+    assert key_result['active_unchanged_on_failure'] and serving.status()['active'] == second_active
+
+    permissive_policy = state / 'permissive-policy.json'
+    policy = json.loads(Path(original_pointer['policy']).read_text())
+    policy['builder_ids'].append('untrusted-builder')
+    write_json(permissive_policy, policy)
+    redirected_policy = {**original_pointer, 'policy': str(permissive_policy)}
+    ct._atomic_json(state / 'consumer/active.json', redirected_policy)
+    policy_result = serving.refresh(force=True)
+    assert policy_result['outcome'] == 'admission_rejection'
+    assert policy_result['reason'] == 'CT_SERVING_POLICY_NOT_PINNED'
+    assert policy_result['active_unchanged_on_failure'] and serving.status()['active'] == second_active
+    events = (tmp_path / 'serving-events/delivery-events.jsonl').read_text().splitlines()
+    assert len(events) >= 5 and all(json.loads(line)['at_utc'] for line in events)
 
 
 def test_systemd_units_are_persistent_and_classification_only(ct_lab, tmp_path, monkeypatch):

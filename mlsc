@@ -20,10 +20,11 @@ COMMANDS={
     'ct-predict':['-m','mlsc_lab.continuous_training','predict'],
     'ct-schedule-install':['-m','mlsc_lab.continuous_training','install-schedule'],
     'ct-attack-demo':['-m','mlsc_lab.classification_attack_demo'],
+    'ct-serve':['-m','mlsc_lab.ct_serving'],
 }
 
 def usage():
-    print('Usage: ./mlsc setup|workflow|ui|regression-ui|regression-check|serve|mlflow|ct-init|ct-run|ct-status|ct-predict|ct-schedule-install|ct-attack-demo|demo|test|docker|doctor')
+    print('Usage: ./mlsc setup|workflow|ui|regression-ui|regression-check|serve|mlflow|ct-init|ct-run|ct-status|ct-predict|ct-schedule-install|ct-attack-demo|ct-serve|demo|test|docker|doctor')
     print('  setup     install hash-pinned project dependencies')
     print('  workflow  regression + security classification + signing + tracking')
     print('  ui        open the latest prepared security demo on 127.0.0.1:8765')
@@ -37,6 +38,7 @@ def usage():
     print('  ct-predict reverify and use the accepted CT classifier')
     print('  ct-schedule-install install and enable the persistent daily user timer')
     print('  ct-attack-demo measured simulated post-signature classifier substitution')
+    print('  ct-serve  loopback consumer that follows and verifies CT active updates')
 
 def main():
     command=sys.argv[1] if len(sys.argv)>1 else 'help'; extra=sys.argv[2:]

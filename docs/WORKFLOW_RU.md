@@ -118,6 +118,11 @@ Active-model update UI (`./mlsc serve`) по-прежнему относится
 классификаторам. Regression demo доказывает подпись/целостность/policy admission,
 но не заявляет отдельный production serving lifecycle.
 
+Важно: этот `./mlsc serve` использует заранее подготовленные fixture и не является
+consumer автоматического CT. Для доставки текущего CT release в работающий
+процесс используется отдельный `./mlsc ct-serve` на `127.0.0.1:8768`; его границы
+и ограничения описаны в [CONTINUOUS_TRAINING_RU.md](CONTINUOUS_TRAINING_RU.md).
+
 ## MLflow, Docker и CI
 
 `./mlsc mlflow` запускает Tracking UI только на `127.0.0.1:5000`. Backend —

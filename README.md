@@ -25,6 +25,7 @@ cd /home/lapis/Documents/Universität/Diploma/mlsc-lab
 ./mlsc ct-status
 ./mlsc ct-predict
 ./mlsc ct-attack-demo       # measured C0 load / C2 block на одном holdout
+./mlsc ct-serve             # running consumer: следит за CT active pointer
 ```
 
 Timer после сна выполняет пропущенную проверку, ведёт runs в MLflow, подписывает
