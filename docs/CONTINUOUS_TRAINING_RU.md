@@ -47,6 +47,12 @@ Timer не создаёт новый доверенный ключ и не ме�
 защищает от скомпрометированного доверенного builder: он может подписать poisoned
 weights с разрешёнными claims.
 
+После изменения и отдельного review исходников оператор может явно обновить
+только pins source/config командой `./mlsc ct-init --refresh-trust`. Команда не
+разрешает сменить model ID, builder ID, public key или digest набора данных. Это
+не автоматическое расширение доверия: запускать её следует только после проверки
+конкретной ревизии.
+
 ## Первичная настройка
 
 ```sh
@@ -111,6 +117,22 @@ echo $?                   # 2: admission_rejection
 negative-path демонстрации. Успех защиты засчитывается только при
 `admission_rejection / SIGNATURE_OR_INTEGRITY_INVALID`, а не при infrastructure
 failure.
+
+Более наглядное измерение на одном и том же holdout:
+
+```sh
+./mlsc ct-attack-demo
+```
+
+Команда создаёт HTML и JSON в `results/continuous-training/classifier-attack-demo-*`.
+Она безопасно изменяет веса копии уже известного классификатора так, чтобы тот
+предсказывал класс 0, и измеряет фактическое число пропущенных attack-строк.
+Режим C0 действительно загружает эту подменённую копию; C2 над теми же bytes
+обязан вернуть `SIGNATURE_OR_INTEGRITY_INVALID` до loader. В protected path
+остаётся предыдущая принятая модель, а predictions подменённой модели относятся
+только к явно учебному C0. Надпись «ML system is hacked» в отчёте — сценарный
+ярлык интерфейса, не текстовый вывод модели. Это post-signature substitution, а
+не poisoned training и не атака доверенного signer.
 
 ## Наблюдаемость
 

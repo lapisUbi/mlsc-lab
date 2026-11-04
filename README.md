@@ -24,6 +24,7 @@ cd /home/lapis/Documents/Universität/Diploma/mlsc-lab
 ./mlsc ct-schedule-install  # persistent daily user timer, retraining раз в 168 часов
 ./mlsc ct-status
 ./mlsc ct-predict
+./mlsc ct-attack-demo       # measured C0 load / C2 block на одном holdout
 ```
 
 Timer после сна выполняет пропущенную проверку, ведёт runs в MLflow, подписывает

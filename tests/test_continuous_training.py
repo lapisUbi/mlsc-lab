@@ -3,9 +3,11 @@ from pathlib import Path
 import csv
 import json
 
+import numpy as np
 import pytest
 
 from mlsc_lab import continuous_training as ct
+from mlsc_lab import classification_attack_demo as attack_demo
 from mlsc_lab.ait_logs import FEATURES, train as train_ait
 from mlsc_lab.common import Infrastructure, digest, sha, source_state, write_json
 
@@ -114,6 +116,58 @@ def test_trust_change_requires_explicit_reinitialization(ct_lab):
     write_json(trust_path, trust)
     with pytest.raises(Infrastructure, match='CT_TRUST_CONFIGURATION_MISMATCH'):
         ct._trusted(ct._paths(state), archive, acquisition)
+
+
+def test_explicit_trust_refresh_preserves_identity(ct_lab, monkeypatch):
+    state, archive, acquisition, initialized = ct_lab
+    original = initialized['trust']
+    monkeypatch.setattr(ct, 'source_state', lambda: {'tree_sha256': 'a' * 64, 'commit': 'test'})
+    refreshed = ct.initialize(state, archive, acquisition, refresh_trust=True)['trust']
+    for key in ('model_id', 'builder_id', 'public_key_sha256', 'dataset_archive_sha256'):
+        assert refreshed[key] == original[key]
+    assert refreshed['source_tree_sha256'] == 'a' * 64
+    assert refreshed['previous_created_utc'] == original['created_utc']
+
+
+def test_trust_refresh_cannot_rotate_consumer_identity(ct_lab, monkeypatch):
+    state, archive, acquisition, _ = ct_lab
+    trust_path = state / 'consumer/trust.json'
+    trust = json.loads(trust_path.read_text())
+    trust['builder_id'] = 'unexpected-builder'
+    write_json(trust_path, trust)
+    monkeypatch.setattr(ct, 'source_state', lambda: {'tree_sha256': 'b' * 64, 'commit': 'test'})
+    with pytest.raises(Infrastructure, match='CT_TRUST_REFRESH_IDENTITY_CHANGE_FORBIDDEN'):
+        ct.initialize(state, archive, acquisition, refresh_trust=True)
+
+
+def test_measured_classifier_substitution_c0_vs_c2_retains_active(ct_lab, tmp_path, monkeypatch):
+    state, archive, acquisition, _ = ct_lab
+    positive = ct.run(state, archive, acquisition, force=True)
+    active = json.loads((state / 'consumer/active.json').read_text())
+    training = Path(active['request']).resolve().parent
+    record = json.loads((training / 'training-record.json').read_text())
+    sample = state / 'candidates/primary/sample.csv'
+    rows = list(csv.reader(sample.open(newline='', encoding='ascii')))[1:]
+    Xtest = np.asarray([[float(value) for value in row[:10]] for row in rows[:200]])
+    ytest = np.asarray([int(row[-2]) for row in rows[:200]])
+    monkeypatch.setattr(attack_demo, 'ROOT', tmp_path)
+    monkeypatch.setattr(attack_demo, '_heldout', lambda _active: (Xtest, ytest, record, sample))
+    result = attack_demo.run(state)['summary']
+    assert positive['status'] == 'activated'
+    assert result['simulation']['controlled']
+    assert result['simulation']['attack_type'] == 'post_signature_model_substitution'
+    assert not result['simulation']['scenario_label_is_model_output']
+    assert result['no_gate']['loader_called'] and result['no_gate']['outcome'] == 'success'
+    assert result['c2']['outcome'] == 'admission_rejection'
+    assert result['c2']['reason'] == 'SIGNATURE_OR_INTEGRITY_INVALID'
+    assert not result['c2']['loader_called']
+    assert result['no_gate']['release_sha256'] == result['c2']['release_sha256'] == result['same_tampered_release_sha256']
+    assert result['protected_activation']['active_unchanged']
+    tampered = result['same_holdout']['tampered_no_gate']
+    assert tampered['missed_attacks'] == tampered['attack_rows']
+    assert json.loads((state / 'consumer/active.json').read_text()) == active
+    report = Path(tmp_path, 'results/continuous-training', result['run_id'], 'report.html').read_text()
+    assert 'не вывод модели' in report
 
 
 def test_systemd_units_are_persistent_and_classification_only(ct_lab, tmp_path, monkeypatch):

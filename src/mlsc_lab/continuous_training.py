@@ -79,7 +79,7 @@ def _paths(state_root=DEFAULT_STATE):
     }
 
 
-def initialize(state_root=DEFAULT_STATE, archive=DEFAULT_ARCHIVE, acquisition=DEFAULT_ACQUISITION):
+def initialize(state_root=DEFAULT_STATE, archive=DEFAULT_ARCHIVE, acquisition=DEFAULT_ACQUISITION, *, refresh_trust=False):
     """One-time operator action: establish signer key and consumer trust separately."""
     paths = _paths(state_root)
     for name in ('state', 'signer', 'consumer'):
@@ -107,9 +107,17 @@ def initialize(state_root=DEFAULT_STATE, archive=DEFAULT_ARCHIVE, acquisition=DE
     if paths['trust'].exists():
         existing = read_json(paths['trust'])
         stable = {k: v for k, v in trust.items() if k != 'created_utc'}
-        if {k: v for k, v in existing.items() if k != 'created_utc'} != stable:
-            raise Infrastructure('CT_TRUST_EXISTS_NO_AUTOMATIC_ROTATION')
-        trust = existing
+        if any(existing.get(key) != value for key, value in stable.items()):
+            if not refresh_trust:
+                raise Infrastructure('CT_TRUST_EXISTS_NO_AUTOMATIC_ROTATION')
+            immutable = ('model_id', 'builder_id', 'public_key_sha256', 'dataset_archive_sha256')
+            if any(existing.get(key) != trust.get(key) for key in immutable):
+                raise Infrastructure('CT_TRUST_REFRESH_IDENTITY_CHANGE_FORBIDDEN')
+            trust['previous_created_utc'] = existing.get('created_utc')
+            trust['refresh_reason'] = 'operator-approved source/config review; signer identity and dataset pin unchanged'
+            _atomic_json(paths['trust'], trust)
+        else:
+            trust = existing
     else:
         write_json(paths['trust'], trust, exclusive=True)
     return {'status': 'initialized', 'key': key_status, 'state_root': str(paths['state']), 'trust': trust}
@@ -417,7 +425,8 @@ def status(state_root=DEFAULT_STATE):
 def main(argv=None):
     parser = argparse.ArgumentParser(description='Classification-only continuous training')
     sub = parser.add_subparsers(dest='command', required=True)
-    sub.add_parser('init')
+    init_parser = sub.add_parser('init')
+    init_parser.add_argument('--refresh-trust', action='store_true', help='explicitly repin reviewed source/config without rotating identity or dataset trust')
     run_parser = sub.add_parser('run')
     run_parser.add_argument('--force', action='store_true')
     run_parser.add_argument('--simulate-tamper', action='store_true', help='controlled lab negative path; never used by timer')
@@ -427,7 +436,7 @@ def main(argv=None):
     install_parser.add_argument('--no-enable', action='store_true')
     args = parser.parse_args(argv)
     try:
-        if args.command == 'init': result = initialize()
+        if args.command == 'init': result = initialize(refresh_trust=args.refresh_trust)
         elif args.command == 'run': result = run(force=args.force, simulate_tamper=args.simulate_tamper)
         elif args.command == 'status': result = status()
         elif args.command == 'predict': result = predict()
