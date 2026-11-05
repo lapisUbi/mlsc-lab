@@ -12,6 +12,7 @@ results/reports/*
 results/workflows/*
 results/ui/*
 results/continuous-training/*
+results/manual-ait/*
 !results/raw/.gitkeep
 !results/reports/.gitkeep
 policy/generated/

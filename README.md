@@ -16,22 +16,20 @@ cd /home/lapis/Documents/Universität/Diploma/mlsc-lab
 ./mlsc mlflow      # локальный Tracking UI: http://127.0.0.1:5000
 ```
 
-Классификатор security logs также имеет отдельный настоящий локальный CT-путь:
+Для отдельной ручной демонстрации AIT без scheduler и автоматической доставки:
 
 ```sh
-./mlsc ct-init              # один раз: раздельные signer/consumer trust
-./mlsc ct-run --force       # первый реальный classification-only training cycle
-./mlsc ct-schedule-install  # persistent daily user timer, retraining раз в 168 часов
-./mlsc ct-status
-./mlsc ct-predict
-./mlsc ct-attack-demo       # measured C0 load / C2 block на одном holdout
-./mlsc ct-serve             # running consumer: следит за CT active pointer
+./mlsc ait-ui       # http://127.0.0.1:8769; запуск только кнопкой
+./mlsc ait-run      # тот же ручной workflow без браузера
+./mlsc ait-predict  # C2-проверка последнего ручного release и один запрос
+./mlsc ait-history  # сохранённые поколения и реальные timeline, если они записаны
 ```
 
-Timer после сна выполняет пропущенную проверку, ведёт runs в MLflow, подписывает
-candidate и меняет активную версию только после существующего C2 gate. Регрессия
-не включена в timer и остаётся ручной. Архитектура, negative path и точные
-ограничения: [docs/CONTINUOUS_TRAINING_RU.md](docs/CONTINUOUS_TRAINING_RU.md).
+AIT workflow вручную готовит фиксированную выборку, с нуля обучает
+`LogisticRegression` и `MLPClassifier`, показывает holdout-метрики, подписывает
+MLP package, выполняет C2, один прогноз и E2/E7. Постоянного сервера, timer,
+автоматического переобучения или доставки нет. Подробнее:
+[docs/MANUAL_AIT_RU.md](docs/MANUAL_AIT_RU.md).
 
 Длинные пути к ключам, policy, release и `.venv` для этих команд вводить не
 нужно. Каждый `workflow` создаёт новые каталоги, отдельный учебный ключ и новый
@@ -42,7 +40,7 @@ MLflow run; старые результаты не перезаписывают�
 [docs/GITHUB_CI_RU.md](docs/GITHUB_CI_RU.md). Он запускает полный test suite и
 реальный MLSC C2 gate с эфемерными CI-only ключами, принимая корректный
 пакет и fail-closed отклоняя подмену. CI — это автоматический процесс, MLSC — вызываемая
-им проверка. Repository secrets, production/local trust, CT state и deployment не используются.
+им проверка. Repository secrets, локальные AIT данные/ключи и deployment не используются.
 
 Workflow отдельно подписывает AIT classifiers и Auto MPG Ridge. Обе ветви проходят
 одинаковую последовательность защищённого staging, проверки подписи и policy до

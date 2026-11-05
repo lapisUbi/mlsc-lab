@@ -14,17 +14,14 @@ COMMANDS={
     'serve':['-m','mlsc_lab.workflow','serve'],
     'mlflow':['-m','mlsc_lab.workflow','mlflow'],
     'doctor':['-m','mlsc_lab','doctor'],
-    'ct-init':['-m','mlsc_lab.continuous_training','init'],
-    'ct-run':['-m','mlsc_lab.continuous_training','run'],
-    'ct-status':['-m','mlsc_lab.continuous_training','status'],
-    'ct-predict':['-m','mlsc_lab.continuous_training','predict'],
-    'ct-schedule-install':['-m','mlsc_lab.continuous_training','install-schedule'],
-    'ct-attack-demo':['-m','mlsc_lab.classification_attack_demo'],
-    'ct-serve':['-m','mlsc_lab.ct_serving'],
+    'ait-run':['-m','mlsc_lab.manual_ait','run'],
+    'ait-predict':['-m','mlsc_lab.manual_ait','predict'],
+    'ait-history':['-m','mlsc_lab.manual_ait','history'],
+    'ait-ui':['-m','mlsc_lab.manual_ait_dashboard'],
 }
 
 def usage():
-    print('Usage: ./mlsc setup|workflow|ui|regression-ui|regression-check|serve|mlflow|ct-init|ct-run|ct-status|ct-predict|ct-schedule-install|ct-attack-demo|ct-serve|demo|test|docker|doctor')
+    print('Usage: ./mlsc setup|workflow|ui|regression-ui|regression-check|serve|mlflow|ait-run|ait-predict|ait-history|ait-ui|demo|test|docker|doctor')
     print('  setup     install hash-pinned project dependencies')
     print('  workflow  regression + security classification + signing + tracking')
     print('  ui        open the latest prepared security demo on 127.0.0.1:8765')
@@ -32,13 +29,10 @@ def usage():
     print('  regression-check verify and run the latest signed Auto MPG release')
     print('  serve     active verified-model prediction demo on 127.0.0.1:8766')
     print('  mlflow    start local Tracking UI on 127.0.0.1:5000')
-    print('  ct-init   one-time classification CT trust initialization')
-    print('  ct-run    run one due/forced classification CT cycle; regression is not started')
-    print('  ct-status show active classifier, last CT result, and user timer status')
-    print('  ct-predict reverify and use the accepted CT classifier')
-    print('  ct-schedule-install install and enable the persistent daily user timer')
-    print('  ct-attack-demo measured simulated post-signature classifier substitution')
-    print('  ct-serve  loopback consumer that follows and verifies CT active updates')
+    print('  ait-run   manually train AIT classifiers, sign, C2-admit, test E2/E7, and predict once')
+    print('  ait-predict reverify the latest manual AIT release and make one prediction')
+    print('  ait-history show manual AIT generations; old workflows have no stage timing')
+    print('  ait-ui    foreground AIT stages, measured durations, metrics, and history on 127.0.0.1:8769')
 
 def main():
     command=sys.argv[1] if len(sys.argv)>1 else 'help'; extra=sys.argv[2:]

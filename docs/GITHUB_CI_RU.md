@@ -14,8 +14,9 @@ GitHub trigger -> checkout -> tests -> MLSC C2 gate -> pass/fail + JSON/Step Sum
                                       `-- E2 tampered: rejected before loader
 ```
 
-Это не deployment pipeline и не связь с локальным CT: GitHub job не получает AIT archive,
-локальный signer key, `active.json` или MLflow state.
+Это не training или deployment pipeline: GitHub job не получает AIT archive,
+локальный signer key, manual AIT releases или MLflow state. Его модельные пакеты —
+синтетические ephemeral CI fixtures только для проверки MLSC gate.
 
 ## Что подготовлено
 
@@ -58,8 +59,8 @@ admission demo E1/E2/E5/E7. Production/local trust и repository secrets в run
 
 Текущая локальная доработка с canonical JSON report и Step Summary не отправлена
 в GitHub и поэтому пока не проверена hosted runner. До отдельного разрешения на
-push подтверждаются только её локальные тесты; связь CI с CT или deployment не
-добавлялась.
+push подтверждаются только её локальные тесты; обучение AIT и deployment в CI не
+добавлялись.
 
 ## Локальная проверка перед первой загрузкой
 

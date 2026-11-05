@@ -51,7 +51,14 @@ ADVISORIES={'personal_absolute_path':re.compile(rb'/home/[A-Za-z0-9._-]+/')}
 def tracked_files():
     # Include non-ignored prospective additions during the local pre-commit audit.
     result=subprocess.run(['git','-C',str(ROOT),'ls-files','-z','--cached','--others','--exclude-standard'],check=True,capture_output=True)
-    return [ROOT/part.decode('utf-8') for part in result.stdout.split(b'\0') if part]
+    # ``ls-files --cached`` still lists a tracked file that has intentionally
+    # been removed from the worktree.  Such a deletion is not part of the
+    # prospective publishable tree and must not be confused with a special
+    # filesystem object.  Staged deletions are already absent from --cached;
+    # --deleted covers the unstaged case as well.
+    deleted=subprocess.run(['git','-C',str(ROOT),'ls-files','-z','--deleted'],check=True,capture_output=True)
+    deleted_names={part for part in deleted.stdout.split(b'\0') if part}
+    return [ROOT/part.decode('utf-8') for part in result.stdout.split(b'\0') if part and part not in deleted_names]
 
 def classification(relative):
     parts=Path(relative).parts

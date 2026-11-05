@@ -55,6 +55,16 @@ def test_publication_audit_rejects_tracked_symlink(tmp_path):
     result=subprocess.run(['python3.12',str(repo/'scripts/publication-audit')],cwd=repo,capture_output=True,text=True,timeout=20)
     assert result.returncode==1 and 'tracked_symlink: link.txt' in result.stdout
 
+def test_publication_audit_allows_intentional_unstaged_tracked_deletion(tmp_path):
+    repo=tmp_path/'repo'; (repo/'scripts').mkdir(parents=True); shutil.copyfile(ROOT/'scripts/publication-audit',repo/'scripts/publication-audit')
+    subprocess.run(['git','init','-q'],cwd=repo,check=True); removed=repo/'obsolete.txt'; removed.write_text('benign\n')
+    subprocess.run(['git','add','.'],cwd=repo,check=True)
+    subprocess.run(['git','-c','user.name=Test','-c','user.email=test@example.invalid','commit','-qm','fixture'],cwd=repo,check=True)
+    removed.unlink()
+    result=subprocess.run(['python3.12',str(repo/'scripts/publication-audit')],cwd=repo,capture_output=True,text=True,timeout=20)
+    assert result.returncode==0,result.stdout+result.stderr
+    assert 'obsolete.txt' not in result.stdout
+
 @pytest.mark.parametrize('name',('.env','.env.local','.env.production','.env.development.local'))
 def test_publication_audit_rejects_env_family(tmp_path,name):
     repo=tmp_path/'repo'; (repo/'scripts').mkdir(parents=True); shutil.copyfile(ROOT/'scripts/publication-audit',repo/'scripts/publication-audit')
