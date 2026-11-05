@@ -42,6 +42,32 @@ MLflow run; старые результаты не перезаписывают�
 пакет и fail-closed отклоняя подмену. CI — это автоматический процесс, MLSC — вызываемая
 им проверка. Repository secrets, локальные AIT данные/ключи и deployment не используются.
 
+Отдельно подготовлен ручной GitHub Actions release-workflow
+`.github/workflows/ait-release.yml`. Он сначала требует успеха тестов и
+MLSC control gate, а только затем получает official AIT no-PCAP archive,
+обучает `LogisticRegression` и `MLPClassifier`, применяет quality gate,
+подписывает выбранный пакет временным учебным ключом, выполняет C2 и
+публикует только допущенную копию как workflow artifact. Это не CT и не
+deployment. Новый workflow пока проверен локально, но не загружен в GitHub
+и не запускался на hosted runner.
+
+Локальный эквивалент build и потребительской проверки:
+
+```sh
+./mlsc ci-build --archive data/external/ait-lds-v2.1/russellmitchell_no-pcaps.zip \
+  --acquisition data/external/ait-lds-v2.1/acquisition.json \
+  --expected-commit "$(git rev-parse HEAD)" --output /tmp/ait-approved-release
+./mlsc ci-consume --bundle /tmp/ait-approved-release \
+  --trusted-public-key /separate/trust/demo-public.pem \
+  --trusted-policy /separate/trust/consumer-policy.json \
+  --request /separate/request.json
+```
+
+`ci-build` требует чистую Git-ревизию. Пути `/separate/...` — не готовые
+файлы, а напоминание: потребитель должен получить trusted public key и
+policy по отдельному доверенному каналу. Ключ, скачанный вместе с
+пакетом, сам по себе не является корнем доверия.
+
 Workflow отдельно подписывает AIT classifiers и Auto MPG Ridge. Обе ветви проходят
 одинаковую последовательность защищённого staging, проверки подписи и policy до
 загрузки, но имеют разные строгие JSON-схемы и allowlist сериализованных типов.

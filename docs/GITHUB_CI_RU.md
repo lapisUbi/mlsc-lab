@@ -18,6 +18,85 @@ GitHub trigger -> checkout -> tests -> MLSC C2 gate -> pass/fail + JSON/Step Sum
 локальный signer key, manual AIT releases или MLflow state. Его модельные пакеты —
 синтетические ephemeral CI fixtures только для проверки MLSC gate.
 
+В текущей локальной ветке добавлен второй workflow,
+`.github/workflows/ait-release.yml`. Он запускается только оператором через
+`workflow_dispatch` и является учебным release-pipeline, но не CT, scheduler или
+deployment:
+
+```text
+manual trigger
+  -> code-and-mlsc-gate
+       -> publication audit -> hash-pinned install -> full tests -> synthetic C2 gate
+  -> train-sign-admit-publish                  (needs: code-and-mlsc-gate)
+       -> official AIT verify -> LR + MLP -> quality gate -> select one candidate
+       -> package -> ephemeral demo signature -> C2 exact publication copy
+       -> publish approved bundle + report
+  -> operator downloads -> independently trusted key/policy -> C2 -> one prediction
+```
+
+При любом non-zero exit текущий step и job завершаются с ошибкой;
+зависимый job не стартует. `continue-on-error` и `if: always()` не
+используются. Модель обучается один раз; после C2 она не
+переобучается. Git commit, official archive SHA-256, sample SHA-256, seed,
+метрики, model digest, release digest и C2 outcome записываются в
+`release-report.json`.
+
+## Что делает ручной AIT release-workflow
+
+1. `code-and-mlsc-gate` проверяет publishable tree, ставит зафиксированные
+   по SHA-256 Python dependencies, запускает `scripts/test` и реальный
+   `scripts/ci-security-demo`. Отчёт control gate сохраняется отдельным
+   artifact только после успеха.
+2. Второй job скачивает `russellmitchell_no-pcaps.zip` с official Zenodo URL,
+   требует SHA-256
+   `51a03f51daea0fbbdcfe9b8abe0dbbe10633716f4f98074f861204a162ee1978` и
+   проверенную acquisition record. Размер файла — 522 084 364 байта;
+   архив потоково читается, а не распаковывается целиком (внутри около
+   7,25 GB).
+3. Фиксированная balanced sample имеет seed `20261103` и до 5000
+   записей на класс. Обучаются `LogisticRegression` и `MLPClassifier`.
+   Preprocessing fit выполняется только на train; holdout разделён по domain group.
+4. Допускается только модель с `f1_attack >= 0.95` и
+   `recall_attack >= 0.95`. Из допущенных детерминированно выбирается
+   лучшая по F1, recall, precision; при полном равенстве — MLP.
+5. Закрытый EC-ключ существует только в private temporary directory runner
+   и не входит в artifact. После подписи C2 проверяет ровно ту копию,
+   которая атомарно становится publication directory.
+6. Artifact имеет ровно ожидаемый набор файлов и `SHA256SUMS`; лишний,
+   отсутствующий, изменённый или symlink-файл блокируется до activation.
+   Retention в workflow — 7 дней.
+
+## Граница доверия и ручное потребление
+
+Эфемерный ключ делает демо воспроизводимым, но не создаёт production trust.
+`demo-public.pem`, скачанный в том же artifact, нельзя считать доверенным
+только из-за его соседства с моделью. Для учебного потребителя нужно
+заранее, по отдельному каналу, зафиксировать public-key digest и policy.
+Для production потребовались бы KMS/HSM или protected signing environment,
+ротация/отзыв ключа и независимо управляемая policy — это не реализовано.
+
+После получения artifact и независимых trusted-файлов:
+
+```sh
+./mlsc ci-consume --bundle /path/to/ait-approved-release \
+  --trusted-public-key /separate/trust/demo-public.pem \
+  --trusted-policy /separate/trust/consumer-policy.json \
+  --request /separate/request.json
+```
+
+Команда сначала проверяет exact bundle manifest, затем выполняет C2 с
+явно переданными trusted key/policy и только после этого делает один
+прогноз. Неверный ключ, подмена или policy mismatch завершаются non-zero
+до inference.
+
+Локальная сборка требует чистую ревизию:
+
+```sh
+./mlsc ci-build --archive data/external/ait-lds-v2.1/russellmitchell_no-pcaps.zip \
+  --acquisition data/external/ait-lds-v2.1/acquisition.json \
+  --expected-commit "$(git rev-parse HEAD)" --output /tmp/ait-approved-release
+```
+
 ## Что подготовлено
 
 `.github/workflows/ci.yml` выполняется для `push`, `pull_request` и ручного
@@ -57,10 +136,10 @@ run [`41790149703`](https://github.com/lapisUbi/mlsc-lab/actions/runs/4179014970
 admission demo E1/E2/E5/E7. Production/local trust и repository secrets в run
 не использовались.
 
-Текущая локальная доработка с canonical JSON report и Step Summary не отправлена
-в GitHub и поэтому пока не проверена hosted runner. До отдельного разрешения на
-push подтверждаются только её локальные тесты; обучение AIT и deployment в CI не
-добавлялись.
+Текущая локальная доработка с canonical JSON report, Step Summary и новым
+ручным AIT release-workflow не отправлена в GitHub и поэтому пока не
+проверена hosted runner. До отдельного разрешения на push подтверждаются
+только локальные тесты и локальные прогоны. Deployment не добавлялся.
 
 ## Локальная проверка перед первой загрузкой
 
@@ -152,8 +231,11 @@ SBOM/license review по upstream-источникам. Текущий Git-пл�
 - Repository приватный; публичная публикация не выполнялась.
 - CI демонстрирует integrity/admission, но не доказывает безопасность весов и
   не обнаруживает dishonest trusted builder.
-- Ubuntu runner проверяет Linux/Python 3.12 путь; Fedora desktop UI, Docker и
-  большие внешние datasets в минимальный CI намеренно не входят.
+- Ubuntu runner проверяет Linux/Python 3.12 путь; Fedora desktop UI и Docker
+  намеренно не входят. Новый ручной workflow скачивает один AIT archive
+  около 498 MiB; реальные время/квота/стабильность Zenodo на hosted runner ещё не
+  измерены. GitHub Actions minutes и artifact storage могут затрагивать квоту
+  или оплату приватного repository.
 - `--history` охватывает объекты, достижимые из текущих Git refs (`--all`), но не
   гарантирует проверку недостижимых/dangling objects, удалённых внешних refs,
   содержимого архивов и бинарных форматов. Это regex/preflight, а не

@@ -1,0 +1,91 @@
+name: Manual AIT signed release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ait-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  code-and-mlsc-gate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      PIP_DISABLE_PIP_VERSION_CHECK: "1"
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - name: Check out the exact source revision
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Audit publishable tracked files
+        run: python3.12 scripts/publication-audit
+
+      - name: Install hash-pinned dependencies
+        run: scripts/bootstrap
+
+      - name: Run complete unit and security regression suite
+        run: scripts/test
+
+      - name: Run MLSC C2 control gate before any AIT training
+        run: >-
+          .venv/bin/python scripts/ci-security-demo
+          --report "$RUNNER_TEMP/code-gate-report.json"
+          --github-summary "$GITHUB_STEP_SUMMARY"
+
+      - name: Preserve successful code-gate evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: mlsc-code-gate-${{ github.sha }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/code-gate-report.json
+          if-no-files-found: error
+          retention-days: 7
+
+  train-sign-admit-publish:
+    needs: code-and-mlsc-gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      PIP_DISABLE_PIP_VERSION_CHECK: "1"
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - name: Check out the same source revision
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install the same hash-pinned dependencies
+        run: scripts/bootstrap
+
+      - name: Download and verify AIT, train, quality-gate, sign and C2-admit exact package
+        run: >-
+          .venv/bin/python -m mlsc_lab.ci_ait_pipeline build
+          --download
+          --expected-commit "${{ github.sha }}"
+          --output "$RUNNER_TEMP/ait-approved-release"
+
+      - name: Publish only the C2-approved package and reports
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ait-approved-${{ github.sha }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/ait-approved-release
+          if-no-files-found: error
+          include-hidden-files: false
+          retention-days: 7

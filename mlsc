@@ -18,10 +18,12 @@ COMMANDS={
     'ait-predict':['-m','mlsc_lab.manual_ait','predict'],
     'ait-history':['-m','mlsc_lab.manual_ait','history'],
     'ait-ui':['-m','mlsc_lab.manual_ait_dashboard'],
+    'ci-build':['-m','mlsc_lab.ci_ait_pipeline','build'],
+    'ci-consume':['-m','mlsc_lab.ci_ait_pipeline','consume'],
 }
 
 def usage():
-    print('Usage: ./mlsc setup|workflow|ui|regression-ui|regression-check|serve|mlflow|ait-run|ait-predict|ait-history|ait-ui|demo|test|docker|doctor')
+    print('Usage: ./mlsc setup|workflow|ui|regression-ui|regression-check|serve|mlflow|ait-run|ait-predict|ait-history|ait-ui|ci-build|ci-consume|demo|test|docker|doctor')
     print('  setup     install hash-pinned project dependencies')
     print('  workflow  regression + security classification + signing + tracking')
     print('  ui        open the latest prepared security demo on 127.0.0.1:8765')
@@ -33,6 +35,8 @@ def usage():
     print('  ait-predict reverify the latest manual AIT release and make one prediction')
     print('  ait-history show manual AIT generations; old workflows have no stage timing')
     print('  ait-ui    foreground AIT stages, measured durations, metrics, and history on 127.0.0.1:8769')
+    print('  ci-build  local reproduction of the manual GitHub AIT release build (explicit inputs required)')
+    print('  ci-consume independently C2-verify a downloaded approved bundle and predict once')
 
 def main():
     command=sys.argv[1] if len(sys.argv)>1 else 'help'; extra=sys.argv[2:]

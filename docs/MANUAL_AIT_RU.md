@@ -61,12 +61,19 @@ AIT-LDS — синтетический enterprise testbed. Sample seed `20261103
 нуля; warm-start отсутствует. При неизменных данных/seeds одинаковые метрики —
 ожидаемая воспроизводимость, а не улучшение нового поколения.
 
-## CI — отдельная точка
+## CI и ручной GitHub release — отдельные точки
 
 GitHub CI не запускает этот AIT workflow. Он использует ephemeral synthetic
 fixtures и реальный MLSC C2 gate, чтобы принять корректный package и отклонить
 E2/E5/E7. Локальные AIT data, test keypair, MLflow и generated releases в CI не
 передаются. CI — процесс автоматизации проверок; MLSC — вызываемый им gate.
+
+Новый `.github/workflows/ait-release.yml` также не запускает этот локальный
+UI/workflow. Это отдельный, только ручно запускаемый в GitHub
+release-pipeline: code gate → official AIT → обучение обоих
+классификаторов → quality gate → подпись → C2 → artifact. Ни timer, ни
+deployment, ни связи с local MLflow в нём нет. Полная граница и статус
+hosted-проверки описаны в [GITHUB_CI_RU.md](GITHUB_CI_RU.md).
 
 ## Ограничения
 
