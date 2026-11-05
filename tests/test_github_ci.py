@@ -1,4 +1,6 @@
 from pathlib import Path
+import hashlib
+import json
 import shutil
 import subprocess
 
@@ -18,6 +20,9 @@ def test_github_workflow_has_minimal_permissions_and_pinned_actions():
     assert not any('pull_request_target' in key for key in workflow['on'])
     text=(ROOT/'.github/workflows/ci.yml').read_text()
     assert 'persist-credentials: false' in text and 'secrets.' not in text and 'upload-artifact' not in text
+    assert 'Run real MLSC C2 admission gate' in text
+    assert '--report "$RUNNER_TEMP/mlsc-admission-report.json"' in text
+    assert '--github-summary "$GITHUB_STEP_SUMMARY"' in text
 
 def test_publication_audit_current_prospective_tree():
     result=subprocess.run(['python3.12',str(ROOT/'scripts/publication-audit')],cwd=ROOT,capture_output=True,text=True,timeout=20)
@@ -132,3 +137,30 @@ def test_ci_security_demo_uses_ephemeral_keys_and_expected_fail_closed_cases():
     assert '"key_scope": "ephemeral_ci_only"' in result.stdout
     assert '"production_trust_used": false' in result.stdout
     assert 'SIGNATURE_OR_INTEGRITY_INVALID' in result.stdout and 'SIGNATURE_MISSING' in result.stdout and 'POLICY_DATASET' in result.stdout
+
+def test_ci_security_demo_writes_verifiable_report_and_step_summary(tmp_path):
+    report=tmp_path/'mlsc-admission-report.json'; summary=tmp_path/'step-summary.md'
+    result=subprocess.run(
+        [str(ROOT/'.venv/bin/python'),str(ROOT/'scripts/ci-security-demo'),'--report',str(report),'--github-summary',str(summary)],
+        cwd=ROOT,capture_output=True,text=True,timeout=90,
+    )
+    assert result.returncode==0,result.stdout+result.stderr
+    output=json.loads(result.stdout); evidence=json.loads(report.read_text())
+    assert evidence['status']=='verified' and evidence['gate']=='mlsc_c2_admission' and evidence['mode']=='C2'
+    assert evidence['controls']=={
+        'deployment_performed':False,
+        'ephemeral_workspace_removed':True,
+        'fixture_scope':'generated_synthetic_ci_only',
+        'key_scope':'ephemeral_ci_only',
+        'local_ct_state_used':False,
+        'production_trust_used':False,
+    }
+    assert set(evidence['cases'])=={'E1','E2','E5','E7'} and all(case['matched'] for case in evidence['cases'].values())
+    assert evidence['cases']['E1']['observed']['loader_called']
+    assert all(not evidence['cases'][name]['observed']['loader_called'] for name in ('E2','E5','E7'))
+    assert evidence['cases']['E2']['observed']['reason']=='SIGNATURE_OR_INTEGRITY_INVALID'
+    assert output['report_sha256']==hashlib.sha256(report.read_bytes()).hexdigest()
+    rendered=summary.read_text(); assert 'MLSC C2 admission gate' in rendered and output['report_sha256'] in rendered
+    assert 'CI is the automation that invokes MLSC' in rendered and 'SIGNATURE_OR_INTEGRITY_INVALID' in rendered
+    assert '<summary>Canonical JSON report</summary>' in rendered
+    assert report.read_text().strip() in rendered

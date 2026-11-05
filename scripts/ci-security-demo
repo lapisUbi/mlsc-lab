@@ -2,13 +2,14 @@
 """Real signing/admission smoke with an ephemeral CI-only key pair."""
 from __future__ import annotations
 
+import argparse
 from pathlib import Path
 import json
 import os
 import shutil
 import tempfile
 
-from mlsc_lab.common import ROOT
+from mlsc_lab.common import ROOT,canonical,sha,source_state,write_json
 from mlsc_lab.consumer import consume
 from mlsc_lab.fixtures import prepare
 from mlsc_lab.mutation import mutate
@@ -22,7 +23,43 @@ EXPECTED={
 
 def observation(result): return result['outcome'],result['reason'],result['loader_called']
 
-def main():
+def _markdown(report, report_sha256):
+    rows=[]
+    for name,case in report['cases'].items():
+        observed=case['observed']; expected=case['expected']
+        rows.append(
+            f"| {name} | {expected['outcome']} / {expected['reason']} / {str(expected['loader_called']).lower()} "
+            f"| {observed['outcome']} / {observed['reason']} / {str(observed['loader_called']).lower()} "
+            f"| {'yes' if case['matched'] else 'no'} |"
+        )
+    return '\n'.join([
+        '## MLSC C2 admission gate',
+        '',
+        'CI is the automation that invokes MLSC. MLSC is the fail-closed model-package admission gate.',
+        'This job uses only generated synthetic fixtures and an ephemeral CI key; it does not use local CT state or deploy a model.',
+        '',
+        '| Case | Expected outcome / reason / loader | Observed outcome / reason / loader | Matched |',
+        '|---|---|---|---|',
+        *rows,
+        '',
+        f"Report SHA-256: `{report_sha256}`",
+        f"Tested commit: `{report['source']['code_commit']}`",
+        '',
+        '<details><summary>Canonical JSON report</summary>',
+        '',
+        '```json',
+        canonical(report).decode('utf-8').rstrip('\n'),
+        '```',
+        '',
+        '</details>',
+        '',
+    ])
+
+def main(argv=None):
+    parser=argparse.ArgumentParser(description='Run the real MLSC C2 gate with ephemeral CI fixtures')
+    parser.add_argument('--report',type=Path,help='write a canonical machine-readable JSON report')
+    parser.add_argument('--github-summary',type=Path,help='append a human-readable report to GitHub Step Summary')
+    args=parser.parse_args(argv)
     temporary_path=None; summary={}
     with tempfile.TemporaryDirectory(prefix='mlsc-ci-') as directory:
         temporary_path=Path(directory); os.chmod(temporary_path,0o700)
@@ -39,11 +76,37 @@ def main():
         for name,release in cases.items():
             result=consume(release,public,policy,request,temporary_path/'staging'/name,mode='C2')
             actual=observation(result); expected=EXPECTED[name]
-            summary[name]={'outcome':actual[0],'reason':actual[1],'loader_called':actual[2],'matched':actual==expected}
+            summary[name]={
+                'expected':{'outcome':expected[0],'reason':expected[1],'loader_called':expected[2]},
+                'observed':{'outcome':actual[0],'reason':actual[1],'loader_called':actual[2],'release_sha256':result['release_sha256']},
+                'matched':actual==expected,
+            }
         if not all(item['matched'] for item in summary.values()): raise RuntimeError('CI_ADMISSION_EXPECTATION_MISMATCH')
         if not private.is_file() or private.stat().st_mode & 0o077: raise RuntimeError('CI_PRIVATE_KEY_PERMISSIONS')
     if temporary_path is None or temporary_path.exists(): raise RuntimeError('CI_TEMPORARY_KEYS_NOT_REMOVED')
-    print(json.dumps({'status':'verified','key_scope':'ephemeral_ci_only','production_trust_used':False,'cases':summary},sort_keys=True))
+    report={
+        'schema_version':1,
+        'status':'verified',
+        'gate':'mlsc_c2_admission',
+        'mode':'C2',
+        'source':source_state(),
+        'controls':{
+            'fixture_scope':'generated_synthetic_ci_only',
+            'key_scope':'ephemeral_ci_only',
+            'production_trust_used':False,
+            'local_ct_state_used':False,
+            'deployment_performed':False,
+            'ephemeral_workspace_removed':True,
+        },
+        'cases':summary,
+    }
+    report_bytes=canonical(report); report_sha256=sha(report_bytes)
+    if args.report:
+        write_json(args.report,report,exclusive=True)
+    if args.github_summary:
+        args.github_summary.parent.mkdir(parents=True,exist_ok=True)
+        with args.github_summary.open('a',encoding='utf-8') as stream: stream.write(_markdown(report,report_sha256))
+    print(json.dumps({'report':report,'report_path':str(args.report) if args.report else None,'report_sha256':report_sha256,'github_summary_written':bool(args.github_summary)},sort_keys=True))
     return 0
 
 if __name__=='__main__': raise SystemExit(main())

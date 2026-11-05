@@ -38,10 +38,11 @@ candidate и меняет активную версию только после 
 MLflow run; старые результаты не перезаписываются. Подробное объяснение:
 [docs/WORKFLOW_RU.md](docs/WORKFLOW_RU.md).
 
-Минимальный GitHub Actions CI подготовлен локально, но ещё не опубликован:
+Минимальный GitHub Actions CI опубликован в приватном репозитории:
 [docs/GITHUB_CI_RU.md](docs/GITHUB_CI_RU.md). Он запускает полный test suite и
-реальное signing/admission smoke с эфемерными CI-only ключами; repository secrets
-и production/local trust не используются.
+реальный MLSC C2 gate с эфемерными CI-only ключами, принимая корректный
+пакет и fail-closed отклоняя подмену. CI — это автоматический процесс, MLSC — вызываемая
+им проверка. Repository secrets, production/local trust, CT state и deployment не используются.
 
 Workflow отдельно подписывает AIT classifiers и Auto MPG Ridge. Обе ветви проходят
 одинаковую последовательность защищённого staging, проверки подписи и policy до

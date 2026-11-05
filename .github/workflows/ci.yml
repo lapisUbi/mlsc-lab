@@ -40,5 +40,8 @@ jobs:
       - name: Run unit and security regression tests
         run: scripts/test
 
-      - name: Run ephemeral-key signing and admission demo
-        run: .venv/bin/python scripts/ci-security-demo
+      - name: Run real MLSC C2 admission gate
+        run: >-
+          .venv/bin/python scripts/ci-security-demo
+          --report "$RUNNER_TEMP/mlsc-admission-report.json"
+          --github-summary "$GITHUB_STEP_SUMMARY"

@@ -1,5 +1,22 @@
 # Минимальный настоящий GitHub CI
 
+## CI и MLSC — не одно и то же
+
+CI — это автоматический процесс, который стартует на `push`, `pull_request` или
+ручной `workflow_dispatch`. MLSC — это вызываемый внутри CI fail-closed gate:
+защищённый staging, проверка подписи/целостности, policy и только после этого
+десериализация. CI завершает job с ошибкой, если MLSC не даёт ожидаемый
+результат.
+
+```text
+GitHub trigger -> checkout -> tests -> MLSC C2 gate -> pass/fail + JSON/Step Summary
+                                      |-- E1 correct: accepted and loaded
+                                      `-- E2 tampered: rejected before loader
+```
+
+Это не deployment pipeline и не связь с локальным CT: GitHub job не получает AIT archive,
+локальный signer key, `active.json` или MLflow state.
+
 ## Что подготовлено
 
 `.github/workflows/ci.yml` выполняется для `push`, `pull_request` и ручного
@@ -11,11 +28,16 @@
    сгенерированные бинарные артефакты и файлы больше 1 MB;
 4. устанавливает только hash-pinned binary dependencies из `requirements.lock`;
 5. запускает полный `scripts/test`;
-6. создаёт временную CI-only key pair, реально подписывает release и проверяет
+6. создаёт временную CI-only key pair, реально подписывает release и вызывает тот же
+   MLSC C2 consumer/gate, что и локальные демо, проверяя
    E1 legitimate, E2 model replacement, E5 missing signature и E7 signed wrong
    dataset provenance в C2;
 7. подтверждает ожидаемые outcome/reason, `loader_called` и удаление временного
-   каталога с ключами.
+   каталога с ключами;
+8. создаёт canonical JSON report во временном каталоге runner, печатает его SHA-256 и
+   добавляет таблицу expected/observed и полный canonical JSON в сворачиваемый блок
+   GitHub Step Summary. Report не содержит key material и не загружается как отдельный
+   artifact; сохранённый в summary JSON позволяет независимо пересчитать опубликованный hash.
 
 Workflow не получает repository secrets, не использует production/local trust,
 не загружает artifacts и имеет только `contents: read`. Используется
@@ -26,13 +48,18 @@ Workflow не получает repository secrets, не использует pro
 ## Фактический hosted run
 
 Приватный repository: <https://github.com/lapisUbi/mlsc-lab>. Default branch —
-`feature/linux-cli-live-demo`; первый push сохранил историю и commit
-`ca0ce54b84b98d3a755e7abd166afa2fa1f20281`. GitHub Actions run
-[`41789652656`](https://github.com/lapisUbi/mlsc-lab/actions/runs/41789652656)
-завершился `success` за 1 мин 54 с. Успешны publication audit, hash-pinned
-install, `scripts/test` (248 passed, 1 optional environment-dependent test
-skipped) и ephemeral-key admission demo E1/E2/E5/E7. Production/local trust и
-repository secrets в run не использовались.
+`feature/linux-cli-live-demo`; push сохранил историю. Последний проверенный hosted
+run [`41790149703`](https://github.com/lapisUbi/mlsc-lab/actions/runs/41790149703)
+на commit `5bec28251d901449494a79142f1a1654d30c5c07` завершился `success` за
+2 мин 34 с. Успешны publication audit, hash-pinned install, `scripts/test`
+(248 passed, 1 optional environment-dependent test skipped) и ephemeral-key
+admission demo E1/E2/E5/E7. Production/local trust и repository secrets в run
+не использовались.
+
+Текущая локальная доработка с canonical JSON report и Step Summary не отправлена
+в GitHub и поэтому пока не проверена hosted runner. До отдельного разрешения на
+push подтверждаются только её локальные тесты; связь CI с CT или deployment не
+добавлялась.
 
 ## Локальная проверка перед первой загрузкой
 
@@ -41,7 +68,9 @@ python3.12 scripts/publication-audit
 python3.12 scripts/publication-audit --history
 scripts/bootstrap
 scripts/test
-.venv/bin/python scripts/ci-security-demo
+.venv/bin/python scripts/ci-security-demo \
+  --report /tmp/mlsc-admission-report.json \
+  --github-summary /tmp/mlsc-step-summary.md
 ```
 
 `scripts/publication-audit` не печатает найденные значения. Это узкий
