@@ -3,21 +3,37 @@
 Основной проект не содержит scheduler, timer, фонового переобучения или
 автоматической доставки. AIT запускается только явной командой пользователя.
 
-По умолчанию UI показывает **реальный GitHub Actions CI-first pipeline**:
-`code-and-mlsc-gate → train-sign-admit-publish` внутри одного hosted run и SHA.
-Зависимость `needs: code-and-mlsc-gate` запрещает обучение до успешного CI gate.
-Запуск workflow из UI пока не включён: интерфейс делает только read-only GET,
-не выполняет push, workflow_dispatch, rerun, скачивание модели или deployment.
+По умолчанию UI управляет **одним hosted GitHub Actions run**:
+`CI gate → Dataset → Training → Quality gate → Sign → MLSC C2 → Result`.
+Каждая стадия соответствует отдельному реальному GitHub step; training job
+зависит от успешного `code-and-mlsc-gate`. Локальный runner не продолжает CI.
 
-Режим **локальная демонстрация без GitHub CI** выбирается явно и отдельно.
-Он не включается автоматически при отказе GitHub и не считается hosted pipeline.
-Недоступный GitHub, неудачный CI или старый успешный run не разрешают обучение
-в основном режиме. Авторизованный запрос `POST /api/start {"action":"run"}`
-получает `409 GITHUB_DISPATCH_NOT_ENABLED` и не запускает local runner.
+Кнопка «Запустить единый AIT + CI» с подтверждением отправляет один
+`workflow_dispatch` для чистого SHA текущей ветки. UI не делает push.
+Перед применением новой версии её нужно отдельно опубликовать с разрешения
+владельца; запуск также требует явного действия владельца. Незакоммиченная
+рабочая копия или изменение исходников после старта UI блокируют запуск.
+
+Request ID сохраняется до POST. Повторные нажатия, второй UI-процесс,
+перезапуск UI и неизвестный результат POST не дают повторного dispatch.
+После timeout продолжается только чтение GitHub. Если run вышел из последней
+страницы поиска, можно ввести его ID: проверяется тот же request ID/SHA/ветка,
+а новый запуск не создаётся. Подмена attempt и неполные/устаревшие ответы
+не считаются актуальным успехом.
+
+Карточки показывают actual steps, порядок, timestamps, run ID, SHA и attempt.
+Финальный успех требует успешных стадий и artifact именно этого run/attempt.
+Bundled demo key не становится доверенным consumer key. Модель не скачивается,
+не активируется локально и не развёртывается. Локальное демо остаётся только
+отдельным явно выбранным исследовательским режимом, без automatic fallback.
 
 ## Наглядный запуск
 
-Предпосылки: official AIT archive и `acquisition.json` должны находиться в
+Для hosted-режима нужны чистая опубликованная ревизия этой версии workflow и
+существующая авторизация `gh` с правом запуска Actions. Hosted runner сам
+скачивает official dataset и использует только временный учебный ключ.
+
+Предпосылки **только локального демо**: official AIT archive и `acquisition.json` должны находиться в
 `data/external/ait-lds-v2.1/`, а хотя бы один `./mlsc workflow` должен быть
 успешно завершён. Ручной AIT-путь повторно использует закрытый учебный ключ этого
 локального workflow; он не генерирует новый credential и не публикует ключ.
@@ -114,9 +130,8 @@ fixtures и реальный MLSC C2 gate, чтобы принять корре�
 E2/E5/E7. Локальные AIT data, test keypair, MLflow и generated releases в CI не
 передаются. CI — процесс автоматизации проверок; MLSC — вызываемый им gate.
 
-Новый `.github/workflows/ait-release.yml` также не запускает этот локальный
-UI/workflow. Это отдельный, только ручно запускаемый в GitHub
-release-pipeline: code gate → official AIT → обучение обоих
+`.github/workflows/ait-release.yml` запускается кнопкой основного режима UI.
+Это один ручной hosted release-pipeline: code gate → official AIT → обучение обоих
 классификаторов → quality gate → подпись → C2 → artifact. Ни timer, ни
 deployment, ни связи с local MLflow в нём нет. Полная граница и статус
 hosted-проверки описаны в [GITHUB_CI_RU.md](GITHUB_CI_RU.md).

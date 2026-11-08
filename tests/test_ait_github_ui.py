@@ -48,7 +48,7 @@ def test_hosted_request_never_dispatches_or_falls_back_to_local_training(availab
     snapshot = app.snapshot()
     assert snapshot['default_mode'] == 'github_hosted' and snapshot['hosted_stages_from_api_only']
     assert snapshot['source']['dirty'] and snapshot['job'] is None
-    with pytest.raises(Infrastructure, match='GITHUB_DISPATCH_NOT_ENABLED'):
+    with pytest.raises(Infrastructure, match='GITHUB_HOSTED_REQUIRES_CLEAN_RESTART'):
         app.start('run')
     assert app.snapshot()['job'] is None and invoked == []
 
@@ -105,7 +105,7 @@ def test_http_hosted_blocking_and_observation_keep_origin_csrf_and_no_store():
         assert request('GET', '/api/state', custom={**headers, 'Origin': 'https://evil.invalid'})[0] == 403
         assert request('GET', '/api/state', custom={**headers, 'Host': 'evil.invalid'})[0] == 403
         status, _, payload = request('POST', '/api/start', {'action': 'run'})
-        assert status == 409 and json.loads(payload)['error'] == 'GITHUB_DISPATCH_NOT_ENABLED'
+        assert status == 409 and json.loads(payload)['error'] == 'GITHUB_HOSTED_REQUIRES_CLEAN_RESTART'
         assert request('POST', '/api/start', {'action': 'run'})[0] == 409
         assert request('POST', '/api/start', {'action': 'run', 'fallback': 'local_demo'})[0] == 400
         assert request('POST', '/api/start', {'action': 'dispatch'})[0] == 400
@@ -214,6 +214,26 @@ assert.equal(posts.length,0);
  assert.doesNotMatch(elements.get('github-jobs').textContent,/train_logistic_regression/);
  const anchors=[];function walk(e){if(e.tag==='a')anchors.push(e);for(const c of e.children)walk(c)};for(const e of elements.values())walk(e);
  assert.equal(anchors.length,0,'untrusted link must not become anchor');
+ context.data={...DATA,source:{...DATA.source,dirty:false,developmental:false},hosted:{status:'idle',dispatch_enabled:true,stages:[]},job:null};
+ vm.runInContext('draw(data)',context);
+ assert.equal(elements.get('run').disabled,false);
+ context.confirm=()=>false;let before=posts.length;
+ await vm.runInContext("start('run')",context);assert.equal(posts.length,before,'cancel hosted dispatch');
+ context.confirm=()=>true;
+ await vm.runInContext("start('run')",context);assert.equal(posts.length,before+1);
+ assert.deepEqual(JSON.parse(posts.at(-1).options.body),{action:'run'});
+ assert.equal(elements.get('run').disabled,true);
+ await vm.runInContext("start('run')",context);assert.equal(posts.length,before+1,'repeat cannot dispatch');
+ context.data={...context.data,hosted:{status:'success',dispatch_enabled:true,request_id:'c'.repeat(32),run_id:12,run_attempt:1,sha:'a'.repeat(40),stale:false,artifact:{name:'exact-run-artifact'},stages:[{key:'ci',label:'CI gate',status:'success',steps:[]}]}};
+ vm.runInContext('draw(data)',context);
+ assert.match(elements.get('hosted-run').textContent,/Run 12/);
+ assert.match(elements.get('hosted-flow').textContent,/1. CI gate.*success/);
+ assert.match(elements.get('hosted-result').textContent,/exact-run-artifact/);
+ context.data.hosted.stale=true;context.data.hosted.error_code='GITHUB_NETWORK_ERROR';
+ vm.runInContext('draw(data)',context);
+ assert.match(elements.get('hosted-run').textContent,/СТАТУС НЕ ПОДТВЕРЖДЁН/);
+ assert.equal(elements.get('hosted-flow').children[0].className,'stage waiting');
+ assert.doesNotMatch(elements.get('hosted-result').textContent,/pipeline завершён/);
  console.log('DOM unit QA passed: hosted default, no fallback, real steps, explicit local, cancel, busy state, clear');
 })().catch(error=>{console.error(error);process.exitCode=1});
 """

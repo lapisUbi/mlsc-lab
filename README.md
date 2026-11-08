@@ -16,16 +16,21 @@ cd /home/lapis/Documents/Universität/Diploma/mlsc-lab
 ./mlsc mlflow      # локальный Tracking UI: http://127.0.0.1:5000
 ```
 
-Для отдельной ручной демонстрации AIT без scheduler и автоматической доставки:
+Для единого ручного hosted AIT + CI pipeline и отдельного локального демо:
 
 ```sh
 ./mlsc ait-ui       # http://127.0.0.1:8769; запуск только кнопкой
-./mlsc ait-run      # тот же ручной workflow без браузера
+./mlsc ait-run      # отдельное локальное демо, без hosted CI
 ./mlsc ait-predict  # C2-проверка последнего ручного release и один запрос
 ./mlsc ait-history  # сохранённые поколения и реальные timeline, если они записаны
 ```
 
-AIT workflow вручную готовит фиксированную выборку, с нуля обучает
+По умолчанию `ait-ui` управляет одним GitHub Actions run и показывает реальные
+последовательные стадии: CI → Dataset → Training → Quality → Sign → C2 → Result.
+Запуск требует подтверждения, чистого опубликованного SHA и авторизации `gh`.
+UI не делает push, не повторяет неопределённый dispatch и не использует локальный fallback.
+
+Отдельный локальный AIT workflow вручную готовит фиксированную выборку, с нуля обучает
 `LogisticRegression` и `MLPClassifier`, показывает holdout-метрики, подписывает
 MLP package, выполняет C2, один прогноз и E2/E7. Постоянного сервера, timer,
 автоматического переобучения или доставки нет. Подробнее:
@@ -42,14 +47,15 @@ MLflow run; старые результаты не перезаписывают�
 пакет и fail-closed отклоняя подмену. CI — это автоматический процесс, MLSC — вызываемая
 им проверка. Repository secrets, локальные AIT данные/ключи и deployment не используются.
 
-Отдельно подготовлен ручной GitHub Actions release-workflow
+Основной режим AIT UI использует ручной GitHub Actions release-workflow
 `.github/workflows/ait-release.yml`. Он сначала требует успеха тестов и
 MLSC control gate, а только затем получает official AIT no-PCAP archive,
 обучает `LogisticRegression` и `MLPClassifier`, применяет quality gate,
 подписывает выбранный пакет временным учебным ключом, выполняет C2 и
 публикует только допущенную копию как workflow artifact. Это не CT и не
-deployment. Новый workflow пока проверен локально, но не загружен в GitHub
-и не запускался на hosted runner.
+deployment. Новая unified версия UI/workflow проверена локально. Первый hosted
+запуск этой версии остаётся отдельным явным действием пользователя; обычный
+push запускает только code CI, не AIT release pipeline.
 
 Локальный эквивалент build и потребительской проверки:
 

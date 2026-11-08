@@ -30,6 +30,7 @@ REQUIRED_CI_STEPS = frozenset({
 })
 _ENDPOINT = re.compile(
     re.escape(BASE) + r'(?:workflows\?per_page=100|runs\?per_page=20|'
+    r'workflows/ait-release\.yml/runs\?per_page=20|'
     r'workflows/(?:ci|ait-release)\.yml/runs\?head_sha=[0-9a-f]{40}&per_page=20|'
     r'runs/[1-9][0-9]{0,18}(?:/attempts/[1-9][0-9]{0,8}/jobs\?per_page=100|'
     r'/artifacts\?per_page=100)?)'
@@ -193,7 +194,7 @@ def _run(row):
     attempt = _attempt(row.get('run_attempt'))
     result = {
         key: _text(row.get(key)) for key in (
-            'name', 'path', 'event', 'status', 'conclusion', 'head_branch',
+            'name', 'display_title', 'path', 'event', 'status', 'conclusion', 'head_branch',
             'head_sha', 'created_at', 'updated_at', 'run_started_at',
         )
     }

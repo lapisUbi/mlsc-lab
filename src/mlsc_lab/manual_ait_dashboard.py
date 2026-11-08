@@ -10,13 +10,14 @@ import secrets
 import threading
 import urllib.parse
 
-from .common import Infrastructure, Rejected, canonical, source_state
+from .common import ROOT, Infrastructure, Rejected, canonical, source_state
 from .github_actions import GitHubActions
+from .hosted_ait import HostedAIT, TERMINAL
 from .manual_ait import STAGES, check_latest_security, history, predict_latest, run
 
 
 class DashboardState:
-    def __init__(self, runner=None, predictor=None, history_reader=None, security_checker=None, github=None, source_reader=None):
+    def __init__(self, runner=None, predictor=None, history_reader=None, security_checker=None, github=None, source_reader=None, hosted=None):
         self.runner = runner or run
         self.predictor = predictor or predict_latest
         self.history_reader = history_reader or history
@@ -24,6 +25,7 @@ class DashboardState:
         self.github = github if github is not None else GitHubActions()
         self.source_reader = source_reader or source_state
         self.startup_source = copy.deepcopy(self.source_reader())
+        self.hosted = hosted if hosted is not None else HostedAIT(source_reader=self.source_reader, state_path=ROOT / '.local/hosted-ait/request.json')
         self.csrf = secrets.token_urlsafe(24)
         self.nonce = secrets.token_urlsafe(18)
         self.lock = threading.RLock()
@@ -31,10 +33,15 @@ class DashboardState:
 
     def start(self, action):
         if action == 'run':
-            raise Infrastructure('GITHUB_DISPATCH_NOT_ENABLED')
+            with self.lock:
+                if self.job and self.job['status'] == 'running':
+                    raise RuntimeError('MANUAL_AIT_JOB_RUNNING')
+                return self.hosted.start()
         if action not in ('local_demo', 'predict', 'security'):
             raise ValueError('INVALID_MANUAL_AIT_ACTION')
         with self.lock:
+            if self.hosted.snapshot()['status'] not in TERMINAL | {'idle'}:
+                raise Infrastructure('GITHUB_HOSTED_REQUEST_PENDING')
             if self.job and self.job['status'] == 'running':
                 raise RuntimeError('MANUAL_AIT_JOB_RUNNING')
             job_id = secrets.token_urlsafe(18)
@@ -82,7 +89,7 @@ class DashboardState:
         return {
             'source': source, 'server_source_matches': source == self.startup_source,
             'stages': list(STAGES), 'hosted_stages_from_api_only': True,
-            'job': job, 'github': self.github.snapshot(), 'history': self.history_reader(),
+            'job': job, 'hosted': self.hosted.snapshot(), 'github': self.github.snapshot(), 'history': self.history_reader(),
             'default_mode': 'github_hosted', 'scheduled': False, 'production_ready': False,
         }
 
@@ -91,10 +98,13 @@ HTML = r'''<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="view
 <style>
 [hidden]{display:none!important}select{font:inherit;padding:.6rem;max-width:100%}a{color:#12528a}.remote{border-left:7px solid #2368a0}.remote-list{overflow:auto}.badge{font-weight:600}body{font:15px system-ui;max-width:1200px;margin:1.5rem auto;padding:0 1rem;background:#f4f6f8;color:#18202a}section,.card{background:#fff;border:1px solid #ccd3dc;border-radius:8px;padding:1rem;margin:1rem 0}button{font:inherit;padding:.6rem;margin:.25rem .4rem .25rem 0;cursor:pointer}button:disabled{cursor:default}.stage{border-left:5px solid #aab4c0;padding:.45rem;margin:.3rem 0}.started{border-color:#b27b00}.succeeded{border-color:#248a3d}.rejected,.error{border-color:#c62828}.waiting{color:#596575}table{border-collapse:collapse;width:100%;font-size:.9rem}th,td{border:1px solid #ccd3dc;padding:.4rem;text-align:left;vertical-align:top}.note{border-left:7px solid #b27b00}pre,.digest{white-space:pre-wrap;overflow-wrap:anywhere}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:.8rem}.grid .card{margin:0}.card h3{margin-top:0}.cell{padding:.6rem 0;border-top:1px solid #ccd3dc}.cell p{margin:.35rem 0}.ok{color:#17682b}.denied{color:#a81c1c}.research{color:#875e00}.small{font-size:.85rem}#message{display:block;min-height:1.5em}details{margin:1rem 0}
 </style>
-<h1>Ручной AIT · GitHub Actions и локальное демо</h1>
-<section class="note"><p><strong>Основной pipeline: GitHub CI → обучение в GitHub → подпись → MLSC C2 → artifact.</strong> В hosted workflow обучение зависит от успешного <span class="badge">code-and-mlsc-gate</span> в том же запуске и на том же SHA. Ошибка или недоступность CI не заменяется локальным обучением.</p><p>Ни автоматического CT, ни scheduler, ни deployment здесь нет. Статусы ниже получаются только из GitHub API. Проценты, ETA и отдельные внутренние стадии общего GitHub step не выдумываются.</p></section>
+<h1>AIT + CI · единый pipeline</h1>
+<section class="note"><p><strong>Один запуск: CI gate → Dataset → Training → Quality gate → Sign → MLSC C2 → Result.</strong> Все стадии выполняются последовательно в одном GitHub Actions run на одном SHA. Следующая стадия не запускается, если предыдущая завершилась ошибкой.</p><p>Подпись использует временный учебный ключ runner. Активные ключи не передаются. Hosted C2 не заменяет доверенный ключ и policy потребителя и не активирует локальную модель.</p></section>
+<section class="remote" aria-label="Единый AIT pipeline"><h2>Текущий единый запуск</h2><p id="hosted-run" class="digest" role="status"></p><div id="hosted-flow"></div><p id="hosted-result"></p><div id="hosted-recovery" hidden><label>Если run не найден: ID из GitHub <input id="bind-run-id" type="number" min="1"></label><button id="bind-run">Найти этот run без повторного запуска</button><p class="small">Проверяются request ID, SHA, ветка и attempt. Чужой запуск не будет принят.</p></div></section>
+<details><summary>История GitHub и исходные jobs/steps</summary>
 <section class="remote" aria-label="GitHub Actions"><h2>1. GitHub CI и hosted pipeline</h2><p id="github-status" role="status">GitHub ещё не проверен.</p><p id="source-context" class="digest"></p><p id="github-blocker" class="denied"></p><div id="github-workflows"></div><div class="remote-list"><table><thead><tr><th>Workflow / run</th><th>Ревизия</th><th>Статус / conclusion</th><th>Фактическое время</th></tr></thead><tbody id="github-runs"></tbody></table></div><div id="github-jobs"></div><div id="github-artifacts"></div><p class="small">Чтение обновляется не чаще раза в 20 секунд. Метрики модели и результат локального C2 нельзя выводить из одного зелёного CI: содержимое artifacts здесь не скачивается, модели не загружаются.</p></section>
-<section aria-label="Режим и действия"><label for="mode"><strong>Режим: </strong></label><select id="mode"><option value="github_hosted" selected>GitHub Actions · основной CI-first pipeline</option><option value="local_demo">Локальная демонстрация · без GitHub CI</option></select><p id="mode-note"></p><button id="run" disabled>Hosted workflow · запуск не включён</button><button id="predict" disabled>Один прогноз локальной модели</button><button id="security" disabled>Локально: сравнить C0/C1/C2 без загрузки</button><button id="clear" disabled>Очистить текущий локальный экран</button><p class="small">Очистка убирает только текущий локальный результат и стадии из UI. История, модели, датасет, evidence и ключи сохраняются. Во время прогона очистка недоступна.</p><span id="message" role="status" aria-live="polite"></span></section>
+</details>
+<section aria-label="Режим и действия"><label for="mode"><strong>Режим: </strong></label><select id="mode"><option value="github_hosted" selected>GitHub Actions · основной CI-first pipeline</option><option value="local_demo">Локальная демонстрация · без GitHub CI</option></select><p id="mode-note"></p><button id="run" disabled>Запустить единый AIT + CI</button><button id="predict" disabled>Один прогноз локальной модели</button><button id="security" disabled>Локально: сравнить C0/C1/C2 без загрузки</button><button id="clear" disabled>Очистить текущий локальный экран</button><p class="small">Очистка убирает только текущий локальный результат и стадии из UI. История, модели, датасет, evidence и ключи сохраняются. Во время прогона очистка недоступна.</p><span id="message" role="status" aria-live="polite"></span></section>
 <div id="local-panel" hidden>
 <section class="note"><h2>Локальная демонстрация · отдельный исследовательский путь</h2><p>Здесь нет GitHub CI и нет hosted training. Запуск только после явного выбора этого режима и подтверждения. Это не продолжение и не замена отказавшего GitHub pipeline.</p><p>LogisticRegression и MLPClassifier обучаются с нуля на фиксированной выборке AIT. Quality metrics оценивают классификатор; подпись и policy проверяет отдельный MLSC C2 до обычного прогноза.</p></section>
 <section><h2>C: что проверяется</h2><div class="grid"><article class="card"><h3>C0 · только формат</h3><p>Staging, структура пакета, допустимые типы и входные данные. Подпись и policy не проверяются.</p><strong class="research">Исследовательский режим. Здесь без загрузки.</strong></article><article class="card"><h3>C1 · подпись и целостность</h3><p>Проверки C0 + подпись закреплённым ключом. Dataset, release и source policy не проверяются.</p><strong class="research">Исследовательский режим. Здесь без загрузки.</strong></article><article class="card"><h3>C2 · подпись + policy</h3><p>Проверки C1 + доверенная consumer policy. Только этот режим разрешает обычный прогноз.</p><strong>Основной режим допуска.</strong></article></div></section>
@@ -113,7 +123,24 @@ let lastState=null,pending=false,revision=0;
 const f=v=>typeof v==='number'?v.toFixed(6):'—',clock=v=>v||'нет данных';
 function node(tag,text,parent,cls){const el=document.createElement(tag);el.textContent=text;if(cls)el.className=cls;if(parent)parent.appendChild(el);return el}
 function cell(r,v){node('td',v,r)}
-function controls(j){const busy=pending||Boolean(j&&j.status==='running'),local=modeSelect.value==='local_demo';modeSelect.disabled=busy;runButton.disabled=predictButton.disabled=securityButton.disabled=busy||!local;clearButton.disabled=busy||!j;runButton.textContent=local?'Запустить локальную демонстрацию без CI':'Hosted workflow · запуск не включён';localPanel.hidden=!local;modeNote.textContent=local?'Вы явно выбрали отдельное локальное демо без CI. Ошибки GitHub не переключают сюда автоматически.':'Наблюдение за настоящими GitHub runs. Запуск hosted workflow из этого UI не включён: публикация изменений и workflow_dispatch требуют отдельного разрешения. Никакого локального обучения в этом режиме.'}
+function controls(j){
+ const h=lastState&&lastState.hosted||{},source=lastState&&lastState.source||{},local=modeSelect.value==='local_demo';
+ const remoteBusy=Boolean(h.request_id)&&!['success','failure','cancelled','blocked'].includes(h.status),busy=pending||Boolean(j&&j.status==='running')||remoteBusy;
+ modeSelect.disabled=busy;runButton.disabled=busy||(!local&&(source.dirty!==false||source.developmental!==false||lastState&&lastState.server_source_matches===false||h.dispatch_enabled!==true));
+ predictButton.disabled=securityButton.disabled=busy||!local;predictButton.hidden=securityButton.hidden=clearButton.hidden=!local;clearButton.disabled=busy||!j;
+ runButton.textContent=local?'Запустить локальную демонстрацию без CI':'Запустить единый AIT + CI';localPanel.hidden=!local;
+ modeNote.textContent=local?'Отдельный исследовательский режим без GitHub CI. Не продолжение hosted pipeline.':'Один явный запуск в GitHub Actions. Нет push, автоматического повтора dispatch или локального fallback.';
+}
+function drawHosted(x){
+ const h=x.hosted||{};document.getElementById('hosted-recovery').hidden=!h.request_id||Boolean(h.run_id);document.getElementById('bind-run').disabled=pending||h.refreshing;const box=document.getElementById('hosted-flow'),info=document.getElementById('hosted-run'),result=document.getElementById('hosted-result');
+ box.replaceChildren();info.replaceChildren();
+ if(!h.request_id){info.textContent='Запуск ещё не запрошен. Кнопка ниже запускает CI и AIT как одну последовательность.'}
+ else{remoteLink(info,'Run '+(h.run_id||'ожидает ID')+' · attempt '+(h.run_attempt||'—'),h.html_url);node('span',' · SHA '+h.sha+' · request '+h.request_id+' · '+h.status+(h.stale?' · СТАТУС НЕ ПОДТВЕРЖДЁН':'')+(h.error_code?' · '+h.error_code:''),info)}
+ const names=[['ci','CI gate'],['dataset','Dataset'],['training','Training'],['quality','Quality gate'],['sign','Sign package'],['c2','MLSC C2 admission'],['result','Result']];
+ for(const [i,[key,label]] of names.entries()){const stage=(h.stages||[]).find(v=>v.key===key),status=stage?stage.status:'not_started',d=node('div',(i+1)+'. '+label+' · '+status,box,'stage '+(h.stale?'waiting':status==='success'?'succeeded':status==='in_progress'?'started':['failure','cancelled','invalid_evidence'].includes(status)?'error':'waiting'));if(stage){node('p',remoteTime(stage),d,'small');for(const step of stage.steps||[])node('p',step.name+' · '+step.status+' / '+(step.conclusion||'—'),d,'small')}}
+ result.textContent=h.status==='success'&&!h.stale?'Единый hosted pipeline завершён; C2 прошёл, artifact: '+(h.artifact&&h.artifact.name||'нет данных')+'. Это учебная проверка publisher, не локальный допуск или deployment.':h.error_code==='GITHUB_DISPATCH_UNCERTAIN'||h.error_code==='GITHUB_RUN_NOT_VISIBLE'?'Результат отправки ещё не подтверждён. Повторный dispatch заблокирован: продолжается поиск этого request ID.':h.status==='failure'||h.status==='cancelled'?'Pipeline остановлен. Последующие стадии не считаются пройденными.':'Финальный результат появится только после успешных стадий и подтверждения artifact этого run/attempt.';
+}
+
 function remoteLink(parent,text,url){if(typeof url!=='string')return node('span',text,parent);try{const u=new URL(url);if(u.origin!=='https://github.com'||!u.pathname.startsWith('/lapisUbi/mlsc-lab/actions/')||u.search||u.hash)return node('span',text,parent);const a=node('a',text,parent);a.href=u.href;a.target='_blank';a.rel='noopener noreferrer';return a}catch(e){return node('span',text,parent)}}
 const githubErrors={auth_required:'GitHub не авторизован в процессе UI.',not_found_or_no_access:'Репозиторий/Actions недоступен: нет доступа либо ресурс не найден.',access_denied:'GitHub отказал в доступе.',rate_limited:'Достигнут лимит GitHub API.',network_error:'Не удалось связаться с GitHub.',timeout:'GitHub не ответил вовремя.',gh_unavailable:'GitHub CLI gh не найден.',process_error:'Не удалось выполнить GitHub CLI.',malformed_response:'Некорректный ответ GitHub.',response_too_large:'Ответ GitHub превысил безопасный размер.',reader_error:'Ошибка чтения GitHub.',not_checked:'GitHub ещё не проверен.'};
 function remoteTime(item){const start=item.started_at,end=item.completed_at,a=Date.parse(start),b=Date.parse(end);let duration='';if(Number.isFinite(a)&&Number.isFinite(b)&&b>=a)duration=' · '+((b-a)/1000).toFixed(1)+' s';else if(item.status==='in_progress'&&Number.isFinite(a))duration=' · прошло '+Math.max(0,(Date.now()-a)/1000).toFixed(1)+' s';return clock(start)+' → '+clock(end)+duration}
@@ -122,7 +149,7 @@ function drawGitHub(x){
  githubStatus.className=available&&!stale?'ok':'denied';
  githubStatus.textContent=(available?'Ответ GitHub получен.':(githubErrors[g.availability]||'GitHub недоступен.'))+(stale?' Данные устарели или ещё не получены.':'')+(g.refreshing?' Идёт чтение.':'')+' Проверено: '+clock(g.checked_at)+'; последний успешный ответ: '+clock(g.last_success_at)+(g.error_code?' ['+g.error_code+']':'');
  sourceContext.textContent='Локальный SHA: '+(source.code_commit||'нет данных')+' · '+(source.dirty?'есть незакоммиченные изменения':'чистая рабочая копия')+(x.server_source_matches===false?' · код изменился после старта UI; нужен перезапуск':'');
- const blockers=[];if(!available||stale)blockers.push('GitHub/CI сейчас не подтверждён. Основной hosted путь не запускается.');if(source.dirty)blockers.push('Локальные изменения не представлены этим SHA: зелёный remote run не проверяет текущую рабочую копию.');if(x.server_source_matches===false)blockers.push('После обновления кода перезапустите UI.');blockers.push('В этом UI нет push или dispatch; fallback на локальное обучение отсутствует.');githubBlocker.textContent=blockers.join(' ');
+ const blockers=[];if(!available||stale)blockers.push('История GitHub сейчас не подтверждена; устаревшие данные не означают успех текущего pipeline.');if(source.dirty)blockers.push('Локальные изменения не представлены этим SHA: зелёный remote run не проверяет текущую рабочую копию.');if(x.server_source_matches===false)blockers.push('После обновления кода перезапустите UI.');blockers.push('UI отправляет один явный dispatch; push и fallback на локальное обучение отсутствуют.');githubBlocker.textContent=blockers.join(' ');
  githubWorkflows.replaceChildren();for(const w of g.workflows||[]){const p=node('p','',githubWorkflows);remoteLink(p,w.name+' · '+w.state,w.html_url);node('span',' · '+w.path,p)}if(available&&!((g.workflows||[]).some(w=>w.path==='.github/workflows/ait-release.yml')))node('p','Ручной ait-release workflow отсутствует в прочитанном списке GitHub. Локальный YAML ещё не доказывает его публикацию.',githubWorkflows,'denied');
  githubRuns.replaceChildren();for(const run of g.runs||[]){const row=node('tr','',githubRuns),title=node('td','',row);remoteLink(title,(run.name||run.path)+' · #'+run.id+' · attempt '+run.run_attempt,run.html_url);cell(row,(run.head_sha||'нет SHA')+' · '+(run.head_sha===source.code_commit?(source.dirty?'HEAD совпал, но рабочая копия изменена':'совпадает с локальным SHA'):'другая ревизия'));cell(row,(run.status||'нет данных')+' / '+(run.conclusion||'ещё нет conclusion'));cell(row,'начало: '+clock(run.run_started_at||run.created_at)+'; обновлено: '+clock(run.updated_at))}if(!(g.runs||[]).length){const row=node('tr','',githubRuns),td=node('td',available?'В прочитанном списке нет запусков CI/AIT.':'Запуски GitHub не прочитаны.',row);td.colSpan=4}if(g.runs_truncated){const row=node('tr','',githubRuns),td=node('td','Показана ограниченная последняя страница, не вся история.',row);td.colSpan=4}
  githubJobs.replaceChildren();const selected=(g.runs||[]).find(r=>r.id===g.selected_run_id);if(selected){node('h3','Реальные jobs/steps: '+selected.name+' · run '+selected.id+' · attempt '+selected.run_attempt,githubJobs);node('p','SHA '+selected.head_sha+(selected.path==='.github/workflows/ait-release.yml'?' · hosted AIT pipeline':' · CI проверки, не обучение AIT'),githubJobs,'digest');for(const job of g.jobs||[]){const card=node('article','',githubJobs,'card');remoteLink(card,job.name+' · '+job.status+' / '+(job.conclusion||'нет conclusion'),job.html_url);node('p',remoteTime(job),card);for(const step of job.steps||[])node('p',step.number+'. '+step.name+' · '+step.status+' / '+(step.conclusion||'нет conclusion')+' · '+remoteTime(step),card,'small')}if(g.jobs_truncated)node('p','Список jobs неполный; нельзя считать его полным доказательством CI.',githubJobs,'denied')}
@@ -151,7 +178,7 @@ function drawSecurity(j){
  if(admission){const a=node('div','',activationBox,'card');node('h3','Обычный путь · C2 перед прогнозом',a);node('p',`Результат: ${admission.outcome}; причина: ${admission.reason}`,a);node('p','Загрузчик: '+(admission.loader_called===true?'вызывался после успешного C2':admission.loader_called===false?'не вызывался':'нет данных'),a);node('p','SHA-256: '+(admission.release_sha256||'нет данных'),a,'digest small')}
 }
 function draw(x){
- lastState=x;drawGitHub(x);const j=x.job,events=j?j.events:[];stageBox.replaceChildren();
+ lastState=x;drawHosted(x);drawGitHub(x);const j=x.job,events=j?j.events:[];stageBox.replaceChildren();
  if(j&&j.action!=='local_demo')node('p',j.action==='security'?'Сравнение E1/E2/E7 × C0/C1/C2: '+j.status+' · без обучения, подписи и загрузки.':'Один прогноз с повторной C2-проверкой: '+j.status,stageBox);
  else for(const name of plan){const all=events.filter(e=>e.stage===name),e=all[all.length-1],d=node('div','',stageBox,'stage '+(e?e.state:'waiting'));let duration='';if(e){let seconds=e.duration_seconds;if(e.state==='started')seconds=(Date.now()-Date.parse(e.started_utc))/1000;if(Number.isFinite(seconds))duration=` — ${seconds.toFixed(3)} s`}d.textContent=`${name}: ${e?e.state:'не выполнялась'}${duration}${e&&e.reason?' — '+e.reason:''} | начало: ${clock(e&&e.started_utc)} | окончание: ${clock(e&&e.finished_utc)}`}
  resultBox.textContent=j?JSON.stringify({action:j.action,status:j.status,error:j.error,result:j.result},null,2):'Запусков на текущем экране нет.';
@@ -160,9 +187,21 @@ function draw(x){
 }
 async function refresh(){const version=revision;try{const r=await fetch('/api/state',{headers:{'X-MLSC-CSRF':csrf}});if(!r.ok)throw Error();const x=await r.json();if(version===revision)draw(x)}catch(e){messageBox.textContent='Ошибка чтения UI: данные на экране могут быть устаревшими'}setTimeout(refresh,500)}
 async function send(path,value){const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json','X-MLSC-CSRF':csrf},body:JSON.stringify(value)});const x=await r.json();if(!r.ok)throw Error(x.error||r.status);return x}
-async function start(action){if(pending||modeSelect.value!=='local_demo')return;if(action==='local_demo'&&!confirm('Это отдельная локальная демонстрация БЕЗ GitHub CI, не hosted pipeline. Будут подготовлены AIT данные, обучены две модели, подписан пакет, выполнены C2 и один прогноз. Продолжить?'))return;pending=true;controls(lastState&&lastState.job);try{const x=await send('/api/start',{action});revision++;if(lastState)draw({...lastState,job:{id:x.id,action,status:'running',events:[],result:null,error:null}});messageBox.textContent='Локальный запуск '+x.id}catch(e){messageBox.textContent='Отказ: '+e.message}finally{pending=false;controls(lastState&&lastState.job)}}
+async function start(action){
+ if(pending)return;const local=modeSelect.value==='local_demo';
+ if((local&&action==='run')||(!local&&action!=='run'))return;
+ const h=lastState&&lastState.hosted||{};if(h.request_id&&!['success','failure','cancelled','blocked'].includes(h.status))return;
+ if(action==='run'&&!confirm('Запустить ОДИН hosted GitHub Actions run для SHA '+(lastState&&lastState.source&&lastState.source.code_commit||'неизвестен')+'? CI → Dataset → Training → Quality → Sign → C2 → Result. Активные ключи не передаются; deployment нет.'))return;
+ if(action==='local_demo'&&!confirm('Это отдельное локальное демо БЕЗ GitHub CI. Обучить, подписать, проверить C2 и сделать прогноз?'))return;
+ pending=true;controls(lastState&&lastState.job);
+ try{const x=await send('/api/start',{action});revision++;if(lastState){if(action==='run')draw({...lastState,hosted:{request_id:x.id,status:'submitting',sha:lastState.source.code_commit,stale:true,stages:[],dispatch_enabled:true}});else draw({...lastState,job:{id:x.id,action,status:'running',events:[],result:null,error:null}})}messageBox.textContent=action==='run'?'Запрос единого pipeline '+x.id:'Локальный запуск '+x.id}
+ catch(e){messageBox.textContent='Отказ или неизвестный результат запроса: '+e.message+'. Перед повтором дождитесь обновления состояния.';}
+ finally{pending=false;controls(lastState&&lastState.job)}
+}
+
 async function clear(){if(pending||!lastState||!lastState.job)return;pending=true;controls(lastState.job);try{await send('/api/clear',{job_id:lastState.job.id});revision++;draw({...lastState,job:null});messageBox.textContent='Текущий экран очищен. История и файлы сохранены.'}catch(e){messageBox.textContent='Отказ: '+e.message}finally{pending=false;controls(lastState&&lastState.job)}}
-modeSelect.onchange=()=>controls(lastState&&lastState.job);runButton.onclick=()=>start('local_demo');predictButton.onclick=()=>start('predict');securityButton.onclick=()=>start('security');clearButton.onclick=clear;controls(null);refresh();
+document.getElementById('bind-run').onclick=async()=>{if(pending)return;const id=Number(document.getElementById('bind-run-id').value);if(!Number.isSafeInteger(id)||id<=0){messageBox.textContent='Укажите числовой GitHub run ID.';return}pending=true;try{await send('/api/bind',{run_id:id});messageBox.textContent='Run проверен; состояние обновится.'}catch(e){messageBox.textContent='Run не принят: '+e.message}finally{pending=false}};
+modeSelect.onchange=()=>controls(lastState&&lastState.job);runButton.onclick=()=>start(modeSelect.value==='local_demo'?'local_demo':'run');predictButton.onclick=()=>start('predict');securityButton.onclick=()=>start('security');clearButton.onclick=clear;controls(null);refresh();
 </script></html>'''
 
 
@@ -196,7 +235,7 @@ class Handler(BaseHTTPRequestHandler):
         self._send(403 if not self._authorized() else 404, {'error': 'forbidden' if not self._authorized() else 'not_found'})
     def do_POST(self):
         path = urllib.parse.urlsplit(self.path).path
-        if not self._authorized() or path not in ('/api/start', '/api/clear'):
+        if not self._authorized() or path not in ('/api/start', '/api/clear', '/api/bind'):
             self._send(403, {'error': 'forbidden'}); return
         try:
             length = int(self.headers.get('Content-Length', '-1'))
@@ -205,6 +244,11 @@ class Handler(BaseHTTPRequestHandler):
             value = json.loads(self.rfile.read(length))
             if not isinstance(value, dict):
                 raise ValueError
+            if path == '/api/bind':
+                if set(value) != {'run_id'} or type(value['run_id']) is not int:
+                    raise ValueError
+                self.server.state.hosted.bind_run(value['run_id'])
+                self._send(200, {'bound': True}); return
             if path == '/api/clear':
                 if set(value) != {'job_id'} or not (value['job_id'] is None or isinstance(value['job_id'], str)):
                     raise ValueError

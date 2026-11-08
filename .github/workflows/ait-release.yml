@@ -1,7 +1,17 @@
-name: Manual AIT signed release
+name: Unified AIT CI pipeline
+run-name: AIT ${{ inputs.request_id }}
 
 on:
   workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: Exact clean source SHA approved by the UI
+        required: true
+        type: string
+      request_id:
+        description: Unique UI request ID for this one hosted run
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -18,6 +28,19 @@ jobs:
       PIP_DISABLE_PIP_VERSION_CHECK: "1"
       PYTHONDONTWRITEBYTECODE: "1"
     steps:
+      - name: Bind request to exact source revision
+        env:
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+          AIT_REQUEST_ID: ${{ inputs.request_id }}
+        run: |
+          python3 - <<'PYTHON'
+          import os, re
+          assert re.fullmatch(r'[0-9a-f]{40}', os.environ['EXPECTED_SHA'])
+          assert re.fullmatch(r'[0-9a-f]{32}', os.environ['AIT_REQUEST_ID'])
+          assert os.environ['EXPECTED_SHA'] == os.environ['GITHUB_SHA'], 'SOURCE_REVISION_CHANGED'
+          assert os.environ['GITHUB_REPOSITORY'] == 'lapisUbi/mlsc-lab'
+          PYTHON
+
       - name: Check out the exact source revision
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
@@ -47,7 +70,7 @@ jobs:
       - name: Preserve successful code-gate evidence
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: mlsc-code-gate-${{ github.sha }}-${{ github.run_id }}
+          name: mlsc-code-gate-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/code-gate-report.json
           if-no-files-found: error
           retention-days: 7
@@ -74,17 +97,52 @@ jobs:
       - name: Install the same hash-pinned dependencies
         run: scripts/bootstrap
 
-      - name: Download and verify AIT, train, quality-gate, sign and C2-admit exact package
+      - name: AIT 1 · Dataset
         run: >-
-          .venv/bin/python -m mlsc_lab.ci_ait_pipeline build
-          --download
+          .venv/bin/python -m mlsc_lab.ci_ait_pipeline stage dataset
+          --workspace "$RUNNER_TEMP/ait-workspace"
+          --expected-commit "${{ github.sha }}"
+          --output "$RUNNER_TEMP/ait-approved-release" --download
+
+      - name: AIT 2 · Training
+        run: >-
+          .venv/bin/python -m mlsc_lab.ci_ait_pipeline stage training
+          --workspace "$RUNNER_TEMP/ait-workspace"
+          --expected-commit "${{ github.sha }}"
+          --output "$RUNNER_TEMP/ait-approved-release"
+
+      - name: AIT 3 · Quality gate
+        run: >-
+          .venv/bin/python -m mlsc_lab.ci_ait_pipeline stage quality
+          --workspace "$RUNNER_TEMP/ait-workspace"
+          --expected-commit "${{ github.sha }}"
+          --output "$RUNNER_TEMP/ait-approved-release"
+
+      - name: AIT 4 · Sign package
+        run: >-
+          .venv/bin/python -m mlsc_lab.ci_ait_pipeline stage sign
+          --workspace "$RUNNER_TEMP/ait-workspace"
+          --expected-commit "${{ github.sha }}"
+          --output "$RUNNER_TEMP/ait-approved-release"
+
+      - name: AIT 5 · MLSC C2 admission
+        run: >-
+          .venv/bin/python -m mlsc_lab.ci_ait_pipeline stage c2
+          --workspace "$RUNNER_TEMP/ait-workspace"
+          --expected-commit "${{ github.sha }}"
+          --output "$RUNNER_TEMP/ait-approved-release"
+
+      - name: AIT 6 · Prepare result
+        run: >-
+          .venv/bin/python -m mlsc_lab.ci_ait_pipeline stage result
+          --workspace "$RUNNER_TEMP/ait-workspace"
           --expected-commit "${{ github.sha }}"
           --output "$RUNNER_TEMP/ait-approved-release"
 
       - name: Publish only the C2-approved package and reports
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: ait-approved-${{ github.sha }}-${{ github.run_id }}
+          name: ait-approved-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/ait-approved-release
           if-no-files-found: error
           include-hidden-files: false

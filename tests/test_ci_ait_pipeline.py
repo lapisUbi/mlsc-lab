@@ -15,6 +15,13 @@ from mlsc_lab.crypto import keygen
 ROOT = Path(__file__).resolve().parents[1]
 
 
+@pytest.fixture(autouse=True)
+def isolate_hosted_identity_in_local_fixtures(monkeypatch):
+    # These fixtures deliberately use a synthetic clean source identity. The
+    # explicit hosted-binding test enables and verifies runner identity itself.
+    monkeypatch.delenv('GITHUB_ACTIONS', raising=False)
+
+
 def _source():
     return {'code_commit': 'a' * 40, 'dirty': False, 'tree_sha256': 'b' * 64, 'developmental': False, 'git_status': ''}
 
@@ -120,9 +127,84 @@ def test_manual_release_workflow_is_sequential_fail_closed_and_ephemeral():
     gate_names = [step['name'] for step in gate['steps']]
     assert gate_names.index('Run complete unit and security regression suite') < gate_names.index('Run MLSC C2 control gate before any AIT training')
     build_names = [step['name'] for step in build['steps']]
-    assert build_names.index('Download and verify AIT, train, quality-gate, sign and C2-admit exact package') < build_names.index('Publish only the C2-approved package and reports')
+    from mlsc_lab.hosted_ait import STAGE_SPECS
+    actual = [name for name in build_names if name.startswith('AIT ') or name.startswith('Publish only')]
+    assert actual == [name for _, _, _, names in STAGE_SPECS[1:] for name in names]
     text = (ROOT / '.github/workflows/ait-release.yml').read_text()
     assert '--expected-commit "${{ github.sha }}"' in text
     assert 'schedule:' not in text and 'secrets.' not in text and '.local/keys' not in text
     assert 'actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02' in text
     assert 'continue-on-error' not in text and 'if: always()' not in text
+
+
+@pytest.fixture
+def staged_pipeline(tmp_path, monkeypatch):
+    archive = tmp_path / 'official.zip'; archive.write_bytes(b'fixture')
+    acquisition = tmp_path / 'acquisition.json'; acquisition.write_text('{}')
+    monkeypatch.setattr(ci_ait_pipeline, 'source_state', _source)
+    monkeypatch.setattr(ait_logs, 'source_state', _source)
+    monkeypatch.setattr(ci_ait_pipeline, 'verify', lambda *_: {'status': 'verified_official_file'})
+    monkeypatch.setattr(ci_ait_pipeline, 'prepare', _prepare_fixture)
+    work = tmp_path / 'work'; output = tmp_path / 'approved'
+    def advance(name):
+        return ci_ait_pipeline.stage(name, work, output, 'a'*40, archive=archive, acquisition=acquisition)
+    return work, output, advance
+
+
+def test_distinct_stages_enforce_order_preserve_identity_and_remove_private_key(staged_pipeline):
+    work, output, advance = staged_pipeline
+    advance('dataset')
+    with pytest.raises(Exception, match='STAGE_BINDING_INVALID'): advance('sign')
+    assert not output.exists()
+    advance('training'); advance('quality'); advance('sign')
+    assert not list(work.rglob('private.pem'))
+    assert not output.exists()
+    advance('c2')
+    assert not output.exists()
+    report = advance('result')
+    assert output.is_dir() and report['source'] == _source()
+    assert json.loads((work/'.pipeline-state.json').read_text())['completed'] == list(ci_ait_pipeline.STAGES)
+    ci_ait_pipeline._verify_manifest(output)
+
+
+def test_modified_intermediate_blocks_next_stage_before_training(staged_pipeline):
+    work, output, advance = staged_pipeline
+    advance('dataset'); (work/'data/ait-dns-balanced.csv').write_text('tampered')
+    with pytest.raises(Exception, match='STAGE_BINDING_INVALID'): advance('training')
+    assert not output.exists() and not (work/'training').exists()
+
+
+def test_failed_quality_never_signs_or_exposes_output(staged_pipeline, monkeypatch):
+    work, output, advance = staged_pipeline
+    advance('dataset'); advance('training')
+    monkeypatch.setattr(ci_ait_pipeline, '_quality_candidate', lambda *_: (_ for _ in ()).throw(ci_ait_pipeline.Infrastructure('CI_AIT_QUALITY_GATE_FAILED')))
+    with pytest.raises(Exception, match='QUALITY_GATE_FAILED'): advance('quality')
+    with pytest.raises(Exception, match='STAGE_BINDING_INVALID'): advance('sign')
+    assert not output.exists() and not (work/'publication').exists()
+
+
+def test_signing_error_removes_ephemeral_private_key(staged_pipeline, monkeypatch):
+    work, output, advance = staged_pipeline
+    advance('dataset'); advance('training'); advance('quality')
+    monkeypatch.setattr(ci_ait_pipeline, 'backend', lambda *_: (_ for _ in ()).throw(ci_ait_pipeline.Infrastructure('EXPECTED_SIGN_FAILURE')))
+    with pytest.raises(Exception, match='EXPECTED_SIGN_FAILURE'): advance('sign')
+    assert not list(work.rglob('private.pem')) and not output.exists()
+
+
+def test_failed_c2_never_exposes_publication(staged_pipeline, monkeypatch):
+    work, output, advance = staged_pipeline
+    for stage in ('dataset','training','quality','sign'): advance(stage)
+    class Denied:
+        def activate(self,*args): return {'activated':False,'attempt':{'outcome':'admission_rejection','reason':'POLICY_DATASET'}}
+    monkeypatch.setattr(ci_ait_pipeline,'ActiveModel',Denied)
+    with pytest.raises(Exception,match='ADMISSION_FAILED'): advance('c2')
+    with pytest.raises(Exception,match='STAGE_BINDING_INVALID'): advance('result')
+    assert not output.exists()
+
+
+def test_hosted_binding_changes_block_continuation(staged_pipeline, monkeypatch):
+    work, output, advance = staged_pipeline
+    for key,value in {'GITHUB_ACTIONS':'true','GITHUB_REPOSITORY':'lapisUbi/mlsc-lab', 'GITHUB_SHA':'a'*40,'GITHUB_RUN_ID':'12','GITHUB_RUN_ATTEMPT':'1'}.items(): monkeypatch.setenv(key,value)
+    advance('dataset'); monkeypatch.setenv('GITHUB_RUN_ATTEMPT','2')
+    with pytest.raises(Exception,match='STAGE_BINDING_INVALID'): advance('training')
+    assert not output.exists()

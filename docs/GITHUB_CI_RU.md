@@ -1,4 +1,4 @@
-# Минимальный настоящий GitHub CI
+# Единый hosted AIT + CI pipeline и отдельный code CI
 
 ## CI и MLSC — не одно и то же
 
@@ -19,8 +19,8 @@ GitHub trigger -> checkout -> tests -> MLSC C2 gate -> pass/fail + JSON/Step Sum
 синтетические ephemeral CI fixtures только для проверки MLSC gate.
 
 В текущей локальной ветке добавлен второй workflow,
-`.github/workflows/ait-release.yml`. Он запускается только оператором через
-`workflow_dispatch` и является учебным release-pipeline, но не CT, scheduler или
+`.github/workflows/ait-release.yml`. Он запускается оператором из AIT UI через один
+`workflow_dispatch` с `expected_sha` и уникальным `request_id` и является учебным release-pipeline, но не CT, scheduler или
 deployment:
 
 ```text
@@ -33,6 +33,16 @@ manual trigger
        -> publish approved bundle + report
   -> operator downloads -> independently trusted key/policy -> C2 -> one prediction
 ```
+
+Все Dataset/Training/Quality/Sign/C2/Result являются отдельными GitHub steps,
+а не нарисованными подстадиями одного step. Между ними проверяются hash manifest
+рабочих файлов, source identity, run ID и attempt. Private key удаляется внутри
+Sign, до C2 и upload. Обе artifact names включают SHA/run ID/attempt.
+
+Новая unified версия проверена локально. Исторические hosted результаты ниже
+не являются проверкой этих изменений. Владелец отдельно разрешил commit/push
+новой версии 2026-11-08, без workflow_dispatch и без остановки работающего UI.
+Однократное прошлое исключение AGENTS не переиспользуется.
 
 При любом non-zero exit текущий step и job завершаются с ошибкой;
 зависимый job не стартует. `continue-on-error` и `if: always()` не
@@ -242,3 +252,28 @@ SBOM/license review по upstream-источникам. Текущий Git-пл�
   содержимого архивов и бинарных форматов. Это regex/preflight, а не
   доказательство отсутствия любого секрета; перед публикацией всё ещё нужны
   GitHub secret scanning и ручной review.
+
+
+## Локальная проверка unified версии, 2026-11-08
+
+- `scripts/test`: **369 passed**, финальный функциональный код.
+  Evidence: `results/raw/tests-20261108T171654-67620f46c023/pytest.txt`.
+- Pipeline fixture suite с установленными GitHub runner env: **11 passed**.
+  Это имитация runner identity, не hosted запуск.
+- `scripts/demo`: **39/39 matched**, 0 infrastructure failures, complete matrix.
+  Log: `results/raw/unified-ait-qa-20261108T171851/demo.txt`.
+  Trials: `results/raw/experiment-20261108T171852-3495810609b5/trials.jsonl`.
+  Log SHA-256: `06ea52cc54583a700a1a16b3d70b5083fe7bff910c4dd12e44f07f77c590fb2f`.
+- HTTP/CSRF/Origin checks и Node DOM checks покрывают unified start, отмену,
+  повторные клики, stale status, исходные steps, local separation и clear.
+- Проверены run/SHA/attempt mismatch, read race, подмена промежуточных файлов,
+  failed quality/C2, удаление private key после signing error, два UI-процесса,
+  restart после неопределённой отправки и read-only recovery по run ID.
+- Publication audit и `git diff --check`: pass. Существующие personal-path
+  advisories не являются найденными секретами.
+- Реальный browser smoke не выполнен: доступный UI automation не обнаружил
+  браузеров на Fedora. HTTP/DOM проверки не выдаются за browser smoke.
+- На момент этой локальной QA-проверки commit/push/dispatch не выполнялись.
+  Последующее отдельное разрешение владельца покрывает commit/push, но не
+  workflow_dispatch. Hosted execution и реальные GitHub timestamps новой версии
+  пока не проверены.
