@@ -119,7 +119,7 @@ def _negative_controls(release, alternate, public, policy, request, staging, out
     tampered = output / 'E2-tampered'
     shutil.copytree(release, tampered)
     mutate(tampered, 'model', Path(alternate) / 'model.skops')
-    e2 = consume(tampered, public, policy, request, staging / 'E2', mode='C2')
+    e2 = consume(tampered, public, policy, request, staging / 'E2', mode='C2', verify_only=True)
     if e2['outcome'] != 'admission_rejection' or e2['reason'] != 'SIGNATURE_OR_INTEGRITY_INVALID' or e2['loader_called']:
         raise Infrastructure('MANUAL_AIT_E2_MISMATCH')
 
@@ -130,13 +130,50 @@ def _negative_controls(release, alternate, public, policy, request, staging, out
     provenance['dataset_sha256'] = '0' * 64
     write_json(wrong_dataset / 'payload/provenance.json', provenance)
     backend('sign', wrong_dataset, private)
-    e7 = consume(wrong_dataset, public, policy, request, staging / 'E7', mode='C2')
+    e7 = consume(wrong_dataset, public, policy, request, staging / 'E7', mode='C2', verify_only=True)
     if e7['outcome'] != 'admission_rejection' or e7['reason'] != 'POLICY_DATASET' or e7['loader_called']:
         raise Infrastructure('MANUAL_AIT_E7_MISMATCH')
     return {
         'E2': {key: e2[key] for key in ('outcome', 'reason', 'loader_called', 'release_sha256')},
         'E7': {key: e7[key] for key in ('outcome', 'reason', 'loader_called', 'release_sha256')},
+        'matrix': security_matrix(release, tampered, wrong_dataset, public, policy, request, staging / 'matrix'),
     }
+
+
+def security_matrix(release, tampered, wrong_dataset, public, policy, request, staging):
+    """Compare gates on AIT packages without ever deserializing any model.
+
+    C0/C1 acceptance is a research observation, not permission to activate.
+    The UI cannot select paths, trust keys, policies or a model-loading mode.
+    """
+    rows = []
+    for scenario, package in (('E1', release), ('E2', tampered), ('E7', wrong_dataset)):
+        for mode in ('C0', 'C1', 'C2'):
+            if not Path(package).is_dir():
+                rows.append({'scenario': scenario, 'mode': mode, 'result': None, 'unavailable_reason': 'AIT_CONTROL_ARTIFACT_MISSING'})
+                continue
+            result = consume(package, public, policy, request, Path(staging) / scenario / mode,
+                             mode=mode, research=mode != 'C2', verify_only=True)
+            rows.append({'scenario': scenario, 'mode': mode, 'result': result})
+    return {'scope': 'manual_ait_package', 'verification_only': True, 'checked_utc': _now(), 'rows': rows}
+
+
+def check_latest_security():
+    """Read existing AIT variants; no training, signing, key generation or load."""
+    manifest_path = _latest_manifest_path()
+    manifest = read_json(manifest_path)
+    release, public, policy, request = _manifest_inputs(manifest)
+    output = ROOT / 'results/manual-ait' / unique_id('security-check')
+    controls = manifest_path.parent / 'negative'
+    for path in (controls / 'E2-tampered', controls / 'E7-signed-wrong-dataset'):
+        if not path.resolve().is_relative_to(ROOT.resolve()):
+            raise Infrastructure('INVALID_MANUAL_AIT_POINTER')
+    matrix = security_matrix(release, controls / 'E2-tampered', controls / 'E7-signed-wrong-dataset',
+                             public, policy, request, ROOT / '.local/manual-ait/security-staging' / output.name)
+    matrix.update(run_id=manifest['run_id'], release_id=manifest['release']['release_id'])
+    write_json(output / 'matrix.json', matrix, exclusive=True)
+    matrix['evidence_path'] = str((output / 'matrix.json').relative_to(ROOT))
+    return matrix
 
 
 def run(event_hook=None):
@@ -187,7 +224,7 @@ def run(event_hook=None):
     activation = _timed(
         observe, 'mlsc_c2_admission',
         lambda: manager.activate(release, identity['public'], policy, request, paths['staging'] / 'accepted'),
-        lambda value: {'activated': value['activated'], 'outcome': value['attempt']['outcome'], 'reason': value['attempt']['reason'], 'release_sha256': value['attempt']['release_sha256']},
+        lambda value: {'activated': value['activated'], 'outcome': value['attempt']['outcome'], 'reason': value['attempt']['reason'], 'release_sha256': value['attempt']['release_sha256'], 'loader_called': value['attempt']['loader_called']},
     )
     if not activation['activated']:
         raise Infrastructure('MANUAL_AIT_ACTIVATION_FAILED')
@@ -198,7 +235,7 @@ def run(event_hook=None):
     controls = _timed(
         observe, 'negative_security_controls',
         lambda: _negative_controls(release, models['logistic_regression'], identity['public'], policy, request, paths['staging'], paths['result'] / 'negative', identity['private']),
-        lambda value: {'E2': value['E2'], 'E7': value['E7']},
+        lambda value: {'E2': value['E2'], 'E7': value['E7'], 'matrix': value['matrix']},
     )
     def tracking_operation():
         tracked = {}
@@ -219,11 +256,13 @@ def run(event_hook=None):
     manifest = {
         'schema_version': 1, 'workflow': 'manual_ait', 'run_id': run_id, 'status': 'verified',
         'source': initial, 'created_utc': _now(), 'scheduled': False, 'automatic_delivery': False,
+        'execution_mode': 'local_demo',
+        'github_ci': None,
         'dataset': {'archive_sha256': dataset['acquisition']['archive_sha256'], 'sample_sha256': dataset['sample_sha256'], 'sample_seed': SAMPLE_SEED, 'per_class': PER_CLASS, 'fixed_dataset': True},
         'models': {name: {'training': str(path.relative_to(ROOT)), 'quality_holdout': evaluations[name]['quality_holdout'], 'split_diagnostics': evaluations[name]['split_diagnostics'], 'trained_from_scratch': True, 'warm_start': False} for name, path in models.items()},
         'promotion_algorithm': PROMOTION_ALGORITHM,
         'release': {'path': str(release.relative_to(ROOT)), 'policy': str(Path(policy).relative_to(ROOT)), 'public_key': str(identity['public'].relative_to(ROOT)), 'release_id': prediction['release_id'], 'release_sha256': prediction['release_sha256']},
-        'single_request': str(request.relative_to(ROOT)), 'prediction': prediction,
+        'single_request': str(request.relative_to(ROOT)), 'prediction': prediction, 'activation': activation,
         'security_controls': controls, 'tracking': tracking, 'timeline': timeline,
         'limitations': ['fixed synthetic AIT testbed; no new data arrival or drift trigger', 'quality metrics are separate from MLSC admission', 'trusted signer can still sign harmful weights'],
     }
@@ -234,24 +273,33 @@ def run(event_hook=None):
     return manifest
 
 
-def _latest_manifest():
+def _latest_manifest_path():
     if not LATEST.is_file():
         raise Infrastructure('NO_MANUAL_AIT_RUN')
     pointer = read_json(LATEST)
     manifest = (ROOT / pointer.get('manifest', '')).resolve()
     if not manifest.is_relative_to(ROOT.resolve()) or not manifest.is_file():
         raise Infrastructure('INVALID_MANUAL_AIT_POINTER')
-    return read_json(manifest)
+    return manifest
 
 
-def predict_latest():
-    manifest = _latest_manifest()
+def _latest_manifest():
+    return read_json(_latest_manifest_path())
+
+
+def _manifest_inputs(manifest):
     release = (ROOT / manifest['release']['path']).resolve()
     policy = (ROOT / manifest['release']['policy']).resolve()
     public = (ROOT / manifest['release']['public_key']).resolve()
     request = (ROOT / manifest['single_request']).resolve()
     if any(not path.is_relative_to(ROOT.resolve()) or not path.exists() for path in (release, policy, public, request)):
         raise Infrastructure('INVALID_MANUAL_AIT_POINTER')
+    return release, public, policy, request
+
+
+def predict_latest():
+    manifest = _latest_manifest()
+    release, public, policy, request = _manifest_inputs(manifest)
     manager = ActiveModel()
     activation = manager.activate(release, public, policy, request, ROOT / '.local/manual-ait/prediction-staging' / unique_id('manual-predict'))
     if not activation['activated']:
@@ -264,7 +312,7 @@ def history():
     for path in sorted((ROOT / 'results/manual-ait').glob('manual-ait-*/manifest.json')):
         try:
             item = read_json(path)
-            rows.append({key: item.get(key) for key in ('run_id', 'status', 'created_utc', 'dataset', 'models', 'promotion_algorithm', 'release', 'prediction', 'security_controls', 'timeline')})
+            rows.append({key: item.get(key) for key in ('run_id', 'status', 'created_utc', 'dataset', 'models', 'promotion_algorithm', 'release', 'prediction', 'security_controls', 'timeline', 'execution_mode', 'github_ci')})
         except (OSError, Rejected):
             rows.append({'run_id': path.parent.name, 'status': 'invalid_manifest'})
     legacy_pointer = WORKFLOW_LATEST

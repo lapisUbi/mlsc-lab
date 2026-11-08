@@ -136,10 +136,11 @@ run [`41790149703`](https://github.com/lapisUbi/mlsc-lab/actions/runs/4179014970
 admission demo E1/E2/E5/E7. Production/local trust и repository secrets в run
 не использовались.
 
-Текущая локальная доработка с canonical JSON report, Step Summary и новым
-ручным AIT release-workflow не отправлена в GitHub и поэтому пока не
-проверена hosted runner. До отдельного разрешения на push подтверждаются
-только локальные тесты и локальные прогоны. Deployment не добавлялся.
+Исторический результат выше относится только к указанному SHA. Для новой
+ревизии проверяются фактические GitHub run ID, head SHA, status/conclusion,
+jobs/steps и artifacts; локальный test pass не заменяет hosted run. Публикация
+изменений и ручной AIT dispatch выполняются только по явному разрешению владельца.
+Актуальные статусы доступны в AIT UI и GitHub Actions. Deployment не добавлялся.
 
 ## Локальная проверка перед первой загрузкой
 
@@ -233,8 +234,8 @@ SBOM/license review по upstream-источникам. Текущий Git-пл�
   не обнаруживает dishonest trusted builder.
 - Ubuntu runner проверяет Linux/Python 3.12 путь; Fedora desktop UI и Docker
   намеренно не входят. Новый ручной workflow скачивает один AIT archive
-  около 498 MiB; реальные время/квота/стабильность Zenodo на hosted runner ещё не
-  измерены. GitHub Actions minutes и artifact storage могут затрагивать квоту
+  около 498 MiB; фактические время, доступность Zenodo и artifacts проверяются
+  для конкретного hosted run. GitHub Actions minutes и artifact storage могут затрагивать квоту
   или оплату приватного repository.
 - `--history` охватывает объекты, достижимые из текущих Git refs (`--all`), но не
   гарантирует проверку недостижимых/dangling objects, удалённых внешних refs,

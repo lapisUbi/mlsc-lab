@@ -17,7 +17,7 @@ class ActiveModel:
 
     def activate(self,release,public_key,policy,request,staging,candidate_validator=None):
         result=consume(release,public_key,policy,request,staging,mode='C2',verify_only=True)
-        attempt={'at_utc':datetime.now(timezone.utc).isoformat(),'outcome':result['outcome'],'reason':result['reason'],'release_sha256':result['release_sha256']}
+        attempt={'at_utc':datetime.now(timezone.utc).isoformat(),'outcome':result['outcome'],'reason':result['reason'],'release_sha256':result['release_sha256'],'loader_called':False}
         if result['outcome']!='success':
             with self._lock: self._last_activation=attempt
             return {'activated':False,'attempt':attempt,'active':self.status()['active']}
@@ -30,6 +30,7 @@ class ActiveModel:
                 attempt.update(outcome=outcome,reason=reason)
                 with self._lock: self._last_activation=attempt
                 return {'activated':False,'attempt':attempt,'active':self.status()['active']}
+        attempt['loader_called']=True  # Actual deserialization boundary, after C2 succeeds.
         try: model=sio.load(staged/'payload/model.skops',trusted=list(TRUSTED_TYPES))
         except Exception as exc: raise Infrastructure('ACTIVATION_LOAD_FAILED') from exc
         candidate={'model':model,'release_id':provenance['release_id'],'model_id':provenance['model_id'],'release_sha256':result['release_sha256'],'source_tree_sha256':provenance['source']['tree_sha256'],'features':schema['features'],'activated_utc':attempt['at_utc'],'verification_status':'verified_at_activation','cryptographic_check_per_prediction':False,'staged_path':str(staged)}
